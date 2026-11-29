@@ -46,10 +46,13 @@ Inside Markdown, write raw HTML/SVG directly inside a fenced `html-viz` block:
   - On SVG `<g>` or `<rect>` elements, adding `class="clickable" data-ref="path/to/file.py:42-68"` also opens the Code Peek Drawer on click!
 - **`Atlas.diffVal(prevVal, currVal)`**:
   Renders `<code>currVal</code>` when unchanged, or `<span class="val-diff"><span class="val-old">prev</span> → <span class="val-new">curr</span></span>` when mutated in the current step!
-- **`Atlas.ask({ label, vizContext, file, start, end })`**:
-  Opens the right-hand AI Tutor panel pre-loaded with context from a diagram node or state!
+- **`Atlas.ask({ vizEl, label, vizContext, refs, file, start, end })`**:
+  Opens the right-hand AI Tutor panel pre-loaded with **full live diagram context**:
+  - **Auto-Ask Button Injection**: Every `.viz-card` header (and standalone `html-viz` card) automatically receives a `💬 问当前视图` / `💬 问这张图` button via `Atlas.enhanceVisuals` + `MutationObserver`, and drag-selecting any text inside a `.viz-card` / `.ca-stepper` pops up `💬 结合此图提问`!
+  - **Automatic Live State Extraction (`Atlas.captureVizContext(vizEl)`)**: Whenever the user asks about a diagram (via button or text selection), the SDK automatically serializes the live DOM state — active `.ca-scen-btn.active` / `.ca-step-pill.active` toggles, slider values, `.q-lane` queues, `.swim-row` timelines, `.mem-block` cells, `.v-node` cards, `table.snap-tbl` matrices, `<svg>` `<g>` node states, AND all `[data-ref]` coordinates (resolved across multiple source files on the backend!).
+  - **Best Practice for Rich AI Grounding**: Put `data-ref="pkg/file.py:L1-L2"` (or `Atlas.ref(...)`) on key nodes/branches, use `.ca-scen-btn.active` / `.ca-step-pill.active` on mode toggles, and optionally attach `cardEl._atlasDescribe = () => '...'` if a custom canvas/chart computes hidden mathematical state not shown in DOM text.
 - **`Atlas.createStepper(mountEl, config)`**:
-  Mounts a complete **Interactive Concrete-Example State Machine / Trace Player** with scenario tabs, `⏮ / ◀ / ▶ 自动推演 / 下一步 ▶`, clickable step timeline pills, `←/→` keyboard shortcuts, active step explanation banner, and `💬 问这一步` button!
+  Mounts a complete **Interactive Concrete-Example State Machine / Trace Player** with scenario tabs, `⏮ / ◀ / ▶ 自动推演 / 下一步 ▶`, clickable step timeline pills, `←/→` keyboard shortcuts, active step explanation banner, and `💬 问这一步` button (which sends the full trajectory summary + current step's live FSM/queue/block/table DOM + multi-file source snippets)!
 
 ### `Atlas.createStepper` Pattern (Copy & Customize)
 

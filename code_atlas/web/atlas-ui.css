@@ -295,3 +295,24 @@
 .ca-svg .clickable { cursor: pointer; }
 .ca-svg .clickable:hover rect, .ca-svg .clickable:hover circle { stroke: var(--accent); stroke-width: 2.2; }
 @keyframes caFlow { to { stroke-dashoffset: -20; } }
+
+.ca-auto-ask-btn {
+  border-color: rgba(9, 105, 218, 0.36);
+  color: var(--accent);
+  background: var(--bg);
+  font-weight: 600;
+}
+.ca-auto-ask-btn:hover {
+  background: var(--active-bg);
+  border-color: var(--accent);
+}
+.inline-viz-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--line);
+}

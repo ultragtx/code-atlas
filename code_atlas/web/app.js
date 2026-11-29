@@ -875,10 +875,11 @@ function closePeek() {
   currentPeek = null;
 }
 
-async function openPeek(refStr) {
+async function openPeek(refStr, originVizEl = null) {
   const p = window.Atlas.parseRef(refStr);
   if (!p) return;
   hidePopover();
+  const originVizCap = originVizEl && window.Atlas?.captureVizContext ? window.Atlas.captureVizContext(originVizEl) : null;
   const drawer = $('#peek-drawer');
   const locEl = $('#peek-loc');
   const codeEl = $('#peek-code');
@@ -893,7 +894,7 @@ async function openPeek(refStr) {
 
   try {
     const sn = await api.snippet(p.path, p.start || 1, p.end || (p.start ? p.start + 18 : 25));
-    currentPeek = sn;
+    currentPeek = { ...sn, originVizCap };
     const rngStr = `${sn.start}${sn.end !== sn.start ? '-' + sn.end : ''}`;
     locEl.textContent = `${sn.path}:${rngStr} （全文件 ${sn.total_lines} 行）`;
     jumpBtn.href = `#/file/${sn.path}:${rngStr}`;
@@ -968,7 +969,16 @@ $('#peek-ask-btn').onclick = () => {
     .join('\n');
   S.sel = { file: currentPeek.path, start: currentPeek.start, end: currentPeek.end, codeOverride: codeText };
   S.quote = null;
-  S.vizCtx = null;
+  if (currentPeek.originVizCap) {
+    const cap = currentPeek.originVizCap;
+    S.vizCtx = {
+      label: `关联图表：${cap.title}${cap.activeSummary ? ' [' + cap.activeSummary + ']' : ''}`,
+      text: cap.snapshotMarkdown,
+      refs: cap.refs || [],
+    };
+  } else {
+    S.vizCtx = null;
+  }
   startNewThread(false);
   openAsk(true);
 };
@@ -1112,7 +1122,7 @@ document.addEventListener('click', ev => {
       }
       if (S.pageKind === 'wiki' || S.pageKind === 'home' || ev.target.closest('#askpanel')) {
         ev.preventDefault();
-        openPeek(refChip.dataset.ref);
+        openPeek(refChip.dataset.ref, refChip.closest('.ca-stepper, .viz-card'));
         return;
       }
     }
@@ -1121,7 +1131,7 @@ document.addEventListener('click', ev => {
   const svgRefEl = ev.target.closest('svg [data-ref]');
   if (svgRefEl) {
     ev.preventDefault();
-    openPeek(svgRefEl.dataset.ref);
+    openPeek(svgRefEl.dataset.ref, svgRefEl.closest('.ca-stepper, .viz-card'));
     return;
   }
 
@@ -1161,7 +1171,7 @@ document.addEventListener('click', ev => {
     if (ths.length) selectThread(ths[ths.length - 1].id, false);
     setComposerCollapsed(true); openAsk(false); return;
   }
-  if ((S.sel || S.quote || S.vizCtx) && !ev.target.closest('#ask-composer') && !ev.target.closest('#sidebar') && !ev.target.closest('#topbar') && !ev.target.closest('#peek-drawer') && !ev.target.closest('.ca-stepper') && !ev.target.closest('a')) {
+  if ((S.sel || S.quote || S.vizCtx) && (Date.now() - (window._atlasJustAskedAt || 0) > 250) && !ev.target.closest('#ask-composer') && !ev.target.closest('#sidebar') && !ev.target.closest('#topbar') && !ev.target.closest('#peek-drawer') && !ev.target.closest('.ca-stepper, .viz-card') && !ev.target.closest('a')) {
     const gs = window.getSelection();
     if (!gs || gs.isCollapsed) {
       if (ev.target.closest('#askpanel')) { S.quote = null; renderContext(); hideFloat(); }
@@ -1192,8 +1202,27 @@ document.addEventListener('mouseup', ev => {
     S.quote = { text: text.slice(0, 1500), label: '讲解原文', noteBody: (a && b) ? findNoteBody(a, b) : '' };
     renderContext(); showFloatAtRect(rect, '📖 问这句讲解', 'new'); return;
   }
+  const selVizEl = ev.target.closest('.ca-stepper, .viz-card');
+  if (selVizEl && window.Atlas?.captureVizContext) {
+    const cap = window.Atlas.captureVizContext(selVizEl, ev.target);
+    S.vizCtx = cap
+      ? {
+          label: `${cap.title}${cap.activeSummary ? ' [' + cap.activeSummary + ']' : ''}`,
+          text: cap.snapshotMarkdown,
+          refs: cap.refs || [],
+        }
+      : null;
+    const pRef = cap?.refs?.[0] ? window.Atlas.parseRef(cap.refs[0]) : null;
+    S.sel = pRef ? { file: pRef.path, start: pRef.start || 1, end: pRef.end || pRef.start || 1, codeOverride: '' } : null;
+    $$('.ln.sel').forEach(x => x.classList.remove('sel'));
+    const ctxText = S.pageKind === 'wiki' ? S.wikiMd.slice(0, 2600) : (S.overview || S.manifest?.overview_md?.slice(0, 2200) || '');
+    S.quote = { text: text.slice(0, 1500), label: '图内划选内容', noteBody: ctxText };
+    renderContext();
+    showFloatAtRect(rect, '💬 结合此图提问', 'new');
+    return;
+  }
   if (ev.target.closest('.overview') || ev.target.closest('.wiki-wrap')) {
-    S.sel = null; $$('.ln.sel').forEach(x => x.classList.remove('sel'));
+    S.sel = null; S.vizCtx = null; $$('.ln.sel').forEach(x => x.classList.remove('sel'));
     const ctxText = S.pageKind === 'wiki' ? S.wikiMd.slice(0, 3200) : (S.overview || S.manifest?.overview_md?.slice(0, 2800) || '');
     S.quote = { text: text.slice(0, 1500), label: S.pageKind === 'wiki' ? '专题讲解' : '导读原文', noteBody: ctxText };
     renderContext(); showFloatAtRect(rect, '📖 问这段讲解', 'new'); return;
@@ -1273,7 +1302,11 @@ window._atlasBridge = {
   openPeek,
   askFromViz(opts) {
     S.quote = null;
-    S.vizCtx = { label: opts.label || '图表/状态机', text: opts.vizContext || '' };
+    S.vizCtx = {
+      label: opts.label || '图表/状态机',
+      text: opts.vizContext || '',
+      refs: opts.refs || [],
+    };
     if (opts.file) {
       S.sel = { file: opts.file, start: opts.start || 1, end: opts.end || opts.start || 1, codeOverride: '' };
     } else {
@@ -1363,9 +1396,26 @@ function renderContext() {
   const backLink = S.prevThreadId && getThreads().some(t => t.id === S.prevThreadId) ? ` · <a href="#" id="ctx-back-prev" class="small">↩ 回上一话题</a>` : '';
 
   if (S.vizCtx) {
-    const locStr = S.sel ? ` · <code>${esc(fmtLoc(S.sel.file, S.sel.start, S.sel.end))}</code>` : '';
-    c.innerHTML = `◈ <b>${esc(S.vizCtx.label)}</b>${locStr} <a href="#" id="ctx-clear" class="small">清除</a>${backLink}`;
+    const nRefs = S.vizCtx.refs?.length || (S.sel ? 1 : 0);
+    const refTag = nRefs ? ` <span class="muted">· 附带实时视图与 ${nRefs} 处源码</span>` : ' <span class="muted">· 附带实时视图快照</span>';
+    const mergeLink = S.prevThreadId && getThreads().some(t => t.id === S.prevThreadId)
+      ? ` · <a href="#" id="ctx-merge-prev" class="small" title="把当前新切换的图表/步骤快照带入上一个话题继续追问">↩ 并入上一话题追问</a>`
+      : backLink;
+    const qNote = qText ? `<div class="muted" style="margin-top:2px;white-space:pre-wrap">划选：“${esc(qText.length > 160 ? qText.slice(0, 160) + '…' : qText)}”</div>` : '';
+    const previewPre = S.vizCtx.text
+      ? `<details><summary class="small">预览传给 AI 的图表上下文</summary><pre>${esc(S.vizCtx.text.length > 2400 ? S.vizCtx.text.slice(0, 2400) + '\n…' : S.vizCtx.text)}</pre></details>`
+      : '';
+    c.innerHTML = `◈ <b>${esc(S.vizCtx.label)}</b>${refTag} <a href="#" id="ctx-clear" class="small">清除</a>${mergeLink}${qNote}${previewPre}`;
     $('#ctx-clear').onclick = e => { e.preventDefault(); clearSel(); };
+    if ($('#ctx-merge-prev')) {
+      $('#ctx-merge-prev').onclick = e => {
+        e.preventDefault();
+        const keepViz = S.vizCtx, keepQuote = S.quote, keepSel = S.sel;
+        selectThread(S.prevThreadId, true);
+        S.vizCtx = keepViz; S.quote = keepQuote; S.sel = keepSel;
+        renderContext();
+      };
+    }
   } else if (qText) {
     const locTag = S.sel ? ` · <b style="color:var(--accent2)">${esc(fmtLoc(S.sel.file, S.sel.start, S.sel.end))}</b>` : ` · <b>${esc(S.pageTitle)}</b>`;
     c.innerHTML = `📖 <b>${esc(S.quote.label || '讲解摘录')}</b>${locTag} <a href="#" id="ctx-clear" class="small">清除</a>${backLink}<div class="muted" style="margin-top:2px;white-space:pre-wrap">“${esc(qText.length > 220 ? qText.slice(0, 220) + '…' : qText)}”</div>`;
@@ -1434,7 +1484,11 @@ async function sendAsk() {
     quote: sentQuote?.text || '',
     quote_label: sentQuote?.label || '',
     viz_context: sentViz?.text || '',
-    note_context: sentQuote?.noteBody || (attachContext && S.sel && S.sel.file === S.file ? findNoteBody(S.sel.start, S.sel.end) : (S.pageKind === 'wiki' ? S.wikiMd.slice(0, 3000) : '')),
+    refs: sentViz?.refs || [],
+    page_visuals_digest: (!sentViz && !isFollowup && (S.pageKind === 'wiki' || S.pageKind === 'home') && window.Atlas?.capturePageVisualsDigest)
+      ? window.Atlas.capturePageVisualsDigest($('#main'))
+      : '',
+    note_context: sentQuote?.noteBody || (attachContext && S.sel && S.sel.file === S.file ? findNoteBody(S.sel.start, S.sel.end) : (S.pageKind === 'wiki' ? S.wikiMd.slice(0, 3200) : (S.pageKind === 'home' ? (S.manifest?.overview_md?.slice(0, 2600) || '') : ''))),
     model: $('#ask-model')?.value || undefined,
     effort: $('#ask-effort').value || undefined,
   };

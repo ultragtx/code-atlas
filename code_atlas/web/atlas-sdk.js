@@ -1,11 +1,21 @@
 /* ==========================================================================
    Code Atlas · Freeform Visual & State-Machine SDK (`window.Atlas`)
+   Includes Universal Live Visual Context Extractor & Auto-Ask Enhancer
    ========================================================================== */
 'use strict';
 
 (function () {
   const registry = new Map();
   const loadingScripts = new Map();
+  let lastInteractedEl = null;
+
+  document.addEventListener(
+    'mousedown',
+    ev => {
+      if (ev.target && ev.target.nodeType === 1) lastInteractedEl = ev.target;
+    },
+    true
+  );
 
   const esc = s =>
     String(s ?? '')
@@ -13,6 +23,8 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+
+  const cleanText = s => String(s || '').replace(/\s+/g, ' ').trim();
 
   function formatMath(tex) {
     let h = esc(tex.trim());
@@ -90,6 +102,264 @@
     return h.replace(/\x00T(\d+)\x00/g, (_, idx) => tokens[+idx]);
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Universal Live Visual DOM & State Context Extractor                 */
+  /* ------------------------------------------------------------------ */
+  function findNearestHeading(el) {
+    let cur = el;
+    while (cur && cur !== document.body) {
+      let prev = cur.previousElementSibling;
+      while (prev) {
+        if (/^H[1-4]$/.test(prev.tagName)) return cleanText(prev.textContent);
+        prev = prev.previousElementSibling;
+      }
+      cur = cur.parentElement;
+    }
+    return '';
+  }
+
+  function collectRefs(vizRoot, focusEl = null) {
+    const priority = [];
+    const secondary = [];
+    const pushRef = (arr, raw) => {
+      const r = cleanText(raw);
+      if (r && !priority.includes(r) && !secondary.includes(r)) arr.push(r);
+    };
+
+    if (focusEl && focusEl.nodeType === 1) {
+      const sub = focusEl.closest('.v-node, .mem-block, g[data-ref], [data-ref]') || focusEl;
+      if (sub.dataset?.ref) pushRef(priority, sub.dataset.ref);
+      sub.querySelectorAll?.('[data-ref]').forEach(x => pushRef(priority, x.dataset.ref));
+    }
+    vizRoot.querySelectorAll('.ca-step-banner [data-ref], .v-node.active [data-ref], .v-node.ok [data-ref], .v-node.warn [data-ref], .v-node.err [data-ref], g[opacity="1"][data-ref]').forEach(x => {
+      pushRef(priority, x.dataset.ref);
+    });
+    vizRoot.querySelectorAll('[data-ref]').forEach(x => pushRef(secondary, x.dataset.ref));
+    return [...priority, ...secondary].slice(0, 8);
+  }
+
+  function captureVizContext(vizRoot, focusEl = null) {
+    if (!vizRoot) return null;
+    const titleEl = vizRoot.querySelector('.viz-title');
+    const title = titleEl ? cleanText(titleEl.textContent) : (findNearestHeading(vizRoot) || '交互图表');
+    const subEl = vizRoot.querySelector('.viz-sub');
+    const subtitle = subEl ? cleanText(subEl.textContent) : '';
+
+    const lines = [];
+    lines.push(`### 交互图表实时快照：${title}${subtitle ? `（${subtitle}）` : ''}`);
+
+    // 1. Active interactive controls (tabs, scenarios, step pills, sliders, selects)
+    const activeBtns = [...vizRoot.querySelectorAll('.ca-scen-btn.active, .ca-step-pill.active')]
+      .map(b => cleanText(b.textContent))
+      .filter(Boolean);
+    const inactiveBtns = [...vizRoot.querySelectorAll('.ca-scen-btn:not(.active)')]
+      .map(b => cleanText(b.textContent))
+      .filter(Boolean);
+    const sliders = [...vizRoot.querySelectorAll('input[type="range"]')].map(inp => {
+      const wrap = inp.parentElement;
+      const badge = wrap ? cleanText(wrap.textContent) : '';
+      return `slider=${inp.value} (范围 ${inp.min || 0}..${inp.max || 100})${badge ? ` [${badge.slice(0, 90)}]` : ''}`;
+    });
+    const activeSummaryParts = [...activeBtns, ...sliders];
+    if (activeSummaryParts.length || inactiveBtns.length) {
+      lines.push(
+        `- **当前激活交互状态**：${activeSummaryParts.length ? activeSummaryParts.map(x => `\`${x}\``).join(' · ') : '默认视图'}` +
+          (inactiveBtns.length ? `（其它可切换项：${inactiveBtns.slice(0, 8).join(' / ')}）` : '')
+      );
+    }
+
+    // 2. Stepper banner if present
+    const banner = vizRoot.querySelector('.ca-step-banner');
+    if (banner) {
+      const topTxt = cleanText(banner.querySelector('.ca-step-top')?.textContent || '');
+      const expTxt = cleanText(banner.querySelector('.ca-step-explain')?.textContent || '');
+      if (topTxt) lines.push(`- **当前步骤横幅**：${topTxt}`);
+      if (expTxt) lines.push(`  - 步骤解析：${expTxt}`);
+    }
+
+    // 3. Focused sub-node if user clicked/selected inside a specific node/row
+    if (focusEl && focusEl.nodeType === 1 && vizRoot.contains(focusEl)) {
+      const subNode = focusEl.closest('.v-node, .mem-block, tr, g[data-node], g[data-ref]');
+      if (subNode && subNode !== vizRoot) {
+        const subTxt = cleanText(subNode.textContent).slice(0, 320);
+        if (subTxt) lines.push(`- **用户当前聚焦的局部元素**：${subTxt}`);
+      }
+    }
+
+    // 4. Queues (.q-lane)
+    const qLanes = [...vizRoot.querySelectorAll('.q-lane')];
+    if (qLanes.length) {
+      lines.push(`- **队列状态**：`);
+      qLanes.forEach(q => lines.push(`  - ${cleanText(q.textContent)}`));
+    }
+
+    // 5. Swimlanes (.swim-row)
+    const swimRows = [...vizRoot.querySelectorAll('.swim-row')];
+    if (swimRows.length) {
+      lines.push(`- **并发时序泳道**：`);
+      swimRows.forEach(row => {
+        const lbl = cleanText(row.querySelector('.swim-label')?.textContent || '');
+        const segs = [...row.querySelectorAll('.swim-seg')]
+          .map(sg => cleanText(sg.textContent))
+          .filter(Boolean);
+        lines.push(`  - \`${lbl}\`: ${segs.join(' → ') || '(空闲)'}`);
+      });
+    }
+
+    // 6. Memory / Block Pool (.mem-block)
+    const memBlocks = [...vizRoot.querySelectorAll('.mem-block')];
+    if (memBlocks.length) {
+      lines.push(`- **物理块 / 槽位 / 游标单元 (${memBlocks.length} 个)**：`);
+      memBlocks.slice(0, 14).forEach(mb => {
+        const st = ['shared', 'used', 'evicted', 'free', 'mutated'].filter(k => mb.classList.contains(k)).join('+') || 'normal';
+        lines.push(`  - [${st}] ${cleanText(mb.textContent)}`);
+      });
+    }
+
+    // 7. Structured Cards / Nodes (.v-node)
+    const vNodes = [...vizRoot.querySelectorAll('.v-node')];
+    if (vNodes.length) {
+      lines.push(`- **图内模块卡片详情 (${vNodes.length} 个)**：`);
+      vNodes.slice(0, 10).forEach(vn => {
+        const stateTag = vn.classList.contains('dim')
+          ? '[非当前支路/淡化]'
+          : vn.classList.contains('active') || vn.classList.contains('ok') || vn.classList.contains('warn') || vn.classList.contains('err') || vn.classList.contains('purple')
+          ? '[当前高亮]'
+          : '[常规]';
+        const hdr = cleanText(vn.querySelector('.v-node-hdr')?.textContent || '').replace(/💬\s*问[^\s]*/g, '').trim();
+        const sub = cleanText(vn.querySelector('.v-node-sub')?.textContent || '');
+        const kvs = [...vn.querySelectorAll('.v-kv')].map(kv => cleanText(kv.textContent)).join(' ； ');
+        const bodyFallback = !hdr && !sub && !kvs ? cleanText(vn.textContent).slice(0, 240) : '';
+        lines.push(
+          `  - ${stateTag} **${hdr || '节点'}**${sub ? `：${sub}` : ''}${kvs ? ` | 键值：${kvs}` : ''}${bodyFallback ? `：${bodyFallback}` : ''}`
+        );
+      });
+    }
+
+    // 8. SVG Diagrams (svg.ca-svg)
+    const svgs = [...vizRoot.querySelectorAll('svg')].filter(s => s.getAttribute('aria-hidden') !== 'true');
+    svgs.forEach((svg, sIdx) => {
+      const groups = [...svg.querySelectorAll('g')].filter(g => g.querySelector('rect, circle') && cleanText(g.textContent));
+      if (groups.length) {
+        lines.push(`- **SVG 拓扑/状态图节点${svgs.length > 1 ? ` #${sIdx + 1}` : ''}**：`);
+        groups.slice(0, 14).forEach(g => {
+          const op = g.getAttribute('opacity');
+          const rectCls = g.querySelector('rect')?.getAttribute('class') || '';
+          const isDim = op && parseFloat(op) < 0.5;
+          const isHi = !isDim && /box-(active|ok|warn|err|purple)/.test(rectCls);
+          const tag = isDim ? '[淡化]' : isHi ? '[高亮]' : '[节点]';
+          const tLines = [...g.querySelectorAll('text')].map(t => cleanText(t.textContent)).filter(Boolean);
+          const dRef = g.dataset?.ref ? ` (${g.dataset.ref})` : '';
+          lines.push(`  - ${tag} ${tLines.join(' | ')}${dRef}`);
+        });
+      }
+    });
+
+    // 9. Data / Diff / Timeline Tables (table.snap-tbl)
+    const tables = [...vizRoot.querySelectorAll('table')];
+    tables.forEach(tbl => {
+      const rows = [...tbl.querySelectorAll('tr')].slice(0, 16);
+      if (!rows.length) return;
+      lines.push(`- **数据/状态矩阵表**：`);
+      rows.forEach((tr, rIdx) => {
+        const cells = [...tr.querySelectorAll('th, td')].map(c => cleanText(c.textContent));
+        lines.push(`  | ${cells.join(' | ')} |`);
+        if (rIdx === 0) lines.push(`  | ${cells.map(() => '---').join(' | ')} |`);
+      });
+    });
+
+    // 10. Optional custom hook if registered on vizRoot
+    if (typeof vizRoot._atlasDescribe === 'function') {
+      try {
+        const extra = vizRoot._atlasDescribe();
+        if (extra) lines.push(`- **补充状态元数据**：${extra}`);
+      } catch {}
+    }
+
+    const refs = collectRefs(vizRoot, focusEl);
+    if (refs.length) {
+      lines.push(`- **图内关联源码坐标**：${refs.map(r => `\`${r}\``).join(', ')}`);
+    }
+
+    return {
+      title,
+      activeSummary: activeSummaryParts.slice(0, 4).join(' · '),
+      snapshotMarkdown: lines.join('\n'),
+      refs,
+    };
+  }
+
+  function capturePageVisualsDigest(containerEl = document) {
+    const roots = [...containerEl.querySelectorAll('.ca-stepper, .viz-card')].filter(
+      el => !el.parentElement?.closest('.ca-stepper, .viz-card')
+    );
+    if (!roots.length) return '';
+    return roots
+      .slice(0, 5)
+      .map((r, idx) => {
+        const cap = captureVizContext(r);
+        return cap ? `#### 页面图表 ${idx + 1}\n${cap.snapshotMarkdown}` : '';
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Universal Auto-Inject "💬 问当前视图" Button on Every Visual Card    */
+  /* ------------------------------------------------------------------ */
+  function enhanceVisuals(rootEl = document) {
+    // 1. Every .viz-head without an ask button gets a sleek "💬 问当前视图" button
+    rootEl.querySelectorAll('.viz-card').forEach(card => {
+      if (card.closest('.ca-stepper')) return; // stepper already has 💬 问这一步 in ctrl bar
+      const head = card.querySelector(':scope > .viz-head');
+      if (head) {
+        const hasAsk = head.querySelector('[data-act="ask"], [data-ask-tl], [data-auto-ask-viz]');
+        if (!hasAsk) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn small ca-auto-ask-btn';
+          btn.dataset.autoAskViz = '1';
+          btn.title = '自动提取当前图表的激活选项、数值状态与关联源码向 AI 导师提问';
+          btn.textContent = '💬 问当前视图';
+          head.appendChild(btn);
+        }
+      } else if (card.querySelector(':scope > .atlas-inline-viz') && !card.querySelector(':scope > .inline-viz-bar')) {
+        const bar = document.createElement('div');
+        bar.className = 'inline-viz-bar';
+        bar.innerHTML = `<span class="small muted">◈ 架构图解卡片（可划选图中任意文字或点右侧按钮结合上下文提问）</span>
+          <button type="button" class="btn small ca-auto-ask-btn" data-auto-ask-viz="1">💬 问这张图</button>`;
+        card.insertBefore(bar, card.firstChild);
+      }
+    });
+  }
+
+  // Observe dynamic re-renders inside #main (when user clicks tabs/sliders inside visuals)
+  let enhanceScheduled = false;
+  const observer = new MutationObserver(() => {
+    if (enhanceScheduled) return;
+    enhanceScheduled = true;
+    requestAnimationFrame(() => {
+      enhanceScheduled = false;
+      const main = document.getElementById('main');
+      if (main) enhanceVisuals(main);
+    });
+  });
+  window.addEventListener('DOMContentLoaded', () => {
+    const main = document.getElementById('main');
+    if (main) observer.observe(main, { childList: true, subtree: true });
+  });
+
+  // Delegated click handler for universal [data-auto-ask-viz] buttons
+  document.addEventListener('click', ev => {
+    const autoBtn = ev.target.closest('[data-auto-ask-viz]');
+    if (!autoBtn) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const vizRoot = autoBtn.closest('.ca-stepper, .viz-card, .atlas-viz-mount');
+    if (!vizRoot) return;
+    ask({ vizEl: vizRoot });
+  });
+
   function register(id, renderFn) {
     registry.set(id, renderFn);
   }
@@ -129,6 +399,9 @@
         el.innerHTML = `<div class="viz-card"><div class="viz-body muted">未找到组件 <code>visuals/${esc(id)}.js</code>（请调用 <code>Atlas.register('${esc(id)}', ...)</code>）。</div></div>`;
       }
     }
+    enhanceVisuals(rootEl);
+    const main = document.getElementById('main');
+    if (main) observer.observe(main, { childList: true, subtree: true });
   }
 
   function createStepper(mountEl, config) {
@@ -155,7 +428,7 @@
           <button type="button" class="btn small" data-act="play" title="自动连续推演">▶ 自动推演</button>
           <button type="button" class="btn small primary" data-act="next" title="下一步 (→)">下一步 ▶</button>
           <div class="ca-step-pills"></div>
-          <button type="button" class="btn small" data-act="ask" title="把当前步骤的状态快照发给导师提问">💬 问这一步</button>
+          <button type="button" class="btn small ca-auto-ask-btn" data-act="ask" title="提取当前步骤完整状态机、队列/内存快照与多文件源码向导师提问">💬 问这一步</button>
         </div>
         <div class="ca-step-banner"></div>
         <div class="ca-stage"></div>
@@ -277,23 +550,20 @@
         stopPlay();
         const sc = curScenario();
         const st = steps[stepIdx] || {};
-        const firstRef = (st.refs && st.refs[0]) || st.ref || '';
-        const parsed = parseRefString(typeof firstRef === 'string' ? firstRef : firstRef?.ref);
-        const snapText = [
-          `状态机/推演组件：${config.title || sc.title}`,
-          `场景：${sc.title} · Step ${stepIdx + 1}/${steps.length}：${st.title || ''}`,
-          st.stateTag ? `状态跃迁：${st.stateTag}` : '',
-          st.explain ? `本步说明：${st.explain}` : '',
-          st.snapshot ? `数据结构快照：${JSON.stringify(st.snapshot)}` : '',
+        // Also summarize the entire trajectory briefly so AI knows before/after context!
+        const allStepsDigest = steps
+          .map((s, idx) => `  ${idx === stepIdx ? '👉 [当前步]' : '  '} Step ${idx + 1} (${s.short || 'T' + idx}): ${s.title || ''}${s.stateTag ? ` [${s.stateTag}]` : ''}`)
+          .join('\n');
+        const extraNote = [
+          `推演全流程轨迹（${sc.title}）：\n${allStepsDigest}`,
+          st.snapshot ? `结构化寄存器字典：${JSON.stringify(st.snapshot)}` : '',
         ]
           .filter(Boolean)
           .join('\n');
         ask({
-          label: `状态机 Step ${stepIdx + 1}: ${st.title || ''}`,
-          vizContext: snapText,
-          file: parsed?.path || null,
-          start: parsed?.start || null,
-          end: parsed?.end || null,
+          vizEl: root,
+          label: `${config.title || sc.title} · Step ${stepIdx + 1}/${steps.length} (${st.short || st.title || ''})`,
+          vizContext: extraNote,
         });
       }
     });
@@ -329,15 +599,52 @@
     };
   }
 
-  function ask(opts) {
+  function ask(opts = {}) {
+    const vizRoot =
+      opts.vizEl ||
+      (lastInteractedEl && lastInteractedEl.closest?.('.ca-stepper, .viz-card, .atlas-viz-mount')) ||
+      null;
+    const captured = vizRoot ? captureVizContext(vizRoot, opts.focusEl || lastInteractedEl) : null;
+
+    const combinedText = [
+      opts.vizContext ? `### 焦点补充说明\n${opts.vizContext}` : '',
+      captured ? captured.snapshotMarkdown : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const mergedRefs = [...(opts.refs || []), ...(captured ? captured.refs : [])].filter(
+      (v, i, a) => v && a.indexOf(v) === i
+    );
+    const primaryParsed = opts.file
+      ? { path: opts.file, start: opts.start || null, end: opts.end || null }
+      : mergedRefs[0]
+      ? parseRefString(mergedRefs[0])
+      : null;
+
+    const label =
+      opts.label ||
+      (captured
+        ? `${captured.title}${captured.activeSummary ? ` [${captured.activeSummary}]` : ''}`
+        : '图表上下文');
+
+    window._atlasJustAskedAt = Date.now();
     if (window._atlasBridge && typeof window._atlasBridge.askFromViz === 'function') {
-      window._atlasBridge.askFromViz(opts || {});
+      window._atlasBridge.askFromViz({
+        label,
+        vizContext: combinedText,
+        refs: mergedRefs,
+        file: primaryParsed?.path || null,
+        start: primaryParsed?.start || null,
+        end: primaryParsed?.end || null,
+      });
     }
   }
 
   function peek(refStr) {
     if (window._atlasBridge && typeof window._atlasBridge.openPeek === 'function') {
-      window._atlasBridge.openPeek(refStr);
+      const originViz = lastInteractedEl?.closest?.('.ca-stepper, .viz-card') || null;
+      window._atlasBridge.openPeek(refStr, originViz);
     }
   }
 
@@ -349,6 +656,9 @@
     parseRef: parseRefString,
     diffVal,
     inlineLite,
+    captureVizContext,
+    capturePageVisualsDigest,
+    enhanceVisuals,
     register,
     mountAll,
     createStepper,

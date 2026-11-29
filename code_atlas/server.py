@@ -343,6 +343,46 @@ class SiteContext:
             f"```\n{window_str}\n```"
         )
 
+    def format_multi_refs(self, refs: list[str], skip_full_file: str | None = None) -> str:
+        if not refs:
+            return ""
+        chunks: list[str] = []
+        seen_keys: set[str] = set()
+        for raw_ref in refs[:7]:
+            m = re.match(r"^([^:#\s]+)(?:[:#]L?(\d+)(?:-L?(\d+))?)?$", str(raw_ref).strip())
+            if not m:
+                continue
+            resolved = self.resolve_repo_path(m.group(1))
+            if not resolved:
+                continue
+            canon_rel, src_p = resolved
+            lines = src_p.read_text(encoding="utf-8", errors="replace").splitlines()
+            n = len(lines)
+            if skip_full_file and canon_rel == skip_full_file and n <= 680:
+                continue
+            s = max(1, min(n, int(m.group(2) or 1)))
+            e = max(s, min(n, int(m.group(3) or min(n, s + 24))))
+            key = f"{canon_rel}:{s}-{e}"
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            pad_s = max(1, s - 6)
+            pad_e = min(n, min(e + 8, pad_s + 52))
+            numbered = "\n".join(f"{ln}: {lines[ln - 1]}" for ln in range(pad_s, pad_e + 1))
+            ann_p = self.ann_dir / f"{canon_rel}.md"
+            blk_hint = ""
+            if ann_p.is_file():
+                blks = parse_annotation_blocks(ann_p.read_text(encoding="utf-8"))
+                hit = next((b for b in blks if b["start"] <= e and b["end"] >= s), None)
+                if hit:
+                    blk_hint = f"（精读块 L{hit['start']}-L{hit['end']}：{hit['title']}）"
+            chunks.append(f"#### `{canon_rel}:{s}-{e}` {blk_hint}\n```\n{numbered}\n```")
+            if len(chunks) >= 5:
+                break
+        if not chunks:
+            return ""
+        return "【图表关联的多文件真实源码片段】\n" + "\n\n".join(chunks)
+
     def build_prompt(self, body: dict, first_turn: bool) -> str:
         parts: list[str] = []
         file = body.get("file")
@@ -352,6 +392,8 @@ class SiteContext:
         quote_label = (body.get("quote_label") or "讲解摘录").strip()
         note_ctx = (body.get("note_context") or "").strip()
         viz_ctx = (body.get("viz_context") or "").strip()
+        page_digest = (body.get("page_visuals_digest") or "").strip()
+        refs = body.get("refs") if isinstance(body.get("refs"), list) else []
         page_ctx = (body.get("page_title") or "").strip()
         loc = f"{file}:{start}" + (f"-{end}" if end and end != start else "") if (file and start) else (file or "")
         quoted_block = "\n".join(f"> {ln}" for ln in quote.splitlines()) if quote else ""
@@ -361,18 +403,27 @@ class SiteContext:
             parts.append("---")
             if page_ctx:
                 parts.append(f"【当前所在页面/专题】{page_ctx}")
+            attached_canon = None
             if file:
+                resolved = self.resolve_repo_path(file)
+                if resolved:
+                    attached_canon = resolved[0]
                 src_ctx = self.format_source_context(file, start, end)
                 if src_ctx:
                     parts.append(src_ctx)
+            multi_ctx = self.format_multi_refs(refs, skip_full_file=attached_canon)
+            if multi_ctx:
+                parts.append(multi_ctx)
             if loc:
                 parts.append(f"【重点关注位置】{loc}")
             if code.strip():
                 parts.append(f"【关联源码片段】\n```\n{code.rstrip()}\n```")
             if viz_ctx:
-                parts.append(f"【关联交互图表 / 状态机当前步快照】\n{viz_ctx[:3500]}")
+                parts.append(f"【交互图表 / 状态机实时完整快照（读者当前看到的画面）】\n{viz_ctx[:8000]}")
+            elif page_digest:
+                parts.append(f"【当前页面内所有交互图表的实时状态摘要】\n{page_digest[:6000]}")
             if note_ctx and note_ctx != quote:
-                parts.append(f"【当前页面/段落讲解上下文】\n{note_ctx[:3500]}")
+                parts.append(f"【当前页面/段落讲解上下文】\n{note_ctx[:3800]}")
             if quoted_block:
                 parts.append(f"【读者划选的{quote_label}】\n{quoted_block}")
             parts.append(f"【问题】\n{body.get('question', '').strip()}")
@@ -382,7 +433,10 @@ class SiteContext:
                 if code.strip():
                     parts.append(f"【新选中的代码片段】\n```\n{code.rstrip()}\n```")
             if viz_ctx:
-                parts.append(f"【补充图表 / 状态机快照】\n{viz_ctx[:2500]}")
+                parts.append(f"【新切换的交互图表 / 状态机实时快照】\n{viz_ctx[:6500]}")
+                multi_ctx = self.format_multi_refs(refs, skip_full_file=None)
+                if multi_ctx:
+                    parts.append(multi_ctx)
             if note_ctx and body.get("attach_context") and note_ctx != quote:
                 parts.append(f"【补充讲解上下文】\n{note_ctx[:2500]}")
             if quoted_block:
