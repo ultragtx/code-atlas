@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code Atlas · 架构图解与源码精读</title>
+<script>
+  try {
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('ca_theme') || localStorage.getItem('ct_theme') || 'light');
+    const w = +(localStorage.getItem('ca_ask_w') || localStorage.getItem('ct_ask_w'));
+    if (w >= 360 && w <= 960) document.documentElement.style.setProperty('--ask', w + 'px');
+    const nw = +(localStorage.getItem('ca_nav_w') || localStorage.getItem('ct_nav_w'));
+    if (nw >= 210 && nw <= 480) document.documentElement.style.setProperty('--nav', nw + 'px');
+    const oh = +(localStorage.getItem('ca_outline_h') || localStorage.getItem('ct_outline_h'));
+    if (oh >= 80 && oh <= 700) document.documentElement.style.setProperty('--outline-h', oh + 'px');
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/atlas-ui.css">
+</head>
+<body>
+
+<!-- Global shared SVG markers & gradients for all freeform HTML/SVG diagrams -->
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <defs>
+    <marker id="ca-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted)" />
+    </marker>
+    <marker id="ca-arrow-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--accent)" />
+    </marker>
+    <marker id="ca-arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--green)" />
+    </marker>
+    <marker id="ca-arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--accent2)" />
+    </marker>
+    <marker id="ca-arrow-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--red)" />
+    </marker>
+    <marker id="ca-arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--syn-f)" />
+    </marker>
+  </defs>
+</svg>
+
+<header id="topbar">
+  <button id="toggle-nav" class="btn small" title="折叠/展开左侧栏 (⌘/Ctrl+B)">☰ 左栏</button>
+  <div class="brand" onclick="location.hash='#/'"><span id="brand-main" style="color:var(--strong);font-weight:700">Code</span> <span id="brand-sub">Atlas</span></div>
+  <span id="mode-pill" class="mode-pill" hidden></span>
+  <div id="crumb"></div>
+  <div class="spacer"></div>
+  <button id="open-quickfile" class="btn small" title="快速搜索并打开仓库内任意源文件 (⌘/Ctrl+K)">🔍 搜源码 <kbd>⌘K</kbd></button>
+  <div id="session-pill" title="默认每个新问题独立会话（可多轮追问）；点击也可手动绑定到指定 CLI 会话 ID">模式：<b id="session-id">按题独立 · 可追问</b></div>
+  <button id="theme-toggle" class="btn small" title="切换亮色 / 暗色主题">🌙 暗色</button>
+  <button id="toggle-ask" class="btn small primary">💬 导师问答</button>
+</header>
+
+<nav id="sidebar">
+  <div id="nav-resizer" title="拖拽调整左栏宽度"></div>
+
+  <div id="slice-bar" class="slice-bar" hidden>
+    <label class="small muted">🎯 专题透镜</label>
+    <select id="slice-select"></select>
+  </div>
+
+  <div id="pane-files" class="nav-pane files-pane">
+    <div id="hdr-files" class="pane-hdr" title="点击折叠/展开导航树">
+      <span class="arrow">▾</span>
+      <span>专题图解与源码 · EXPLORER</span>
+    </div>
+    <div id="nav-files" class="pane-body"></div>
+  </div>
+
+  <div id="outline-resizer" title="上下拖拽调整导航树与大纲比例"></div>
+
+  <div id="pane-outline" class="nav-pane outline-pane">
+    <div id="hdr-outline" class="pane-hdr" title="点击折叠/展开大纲">
+      <span class="arrow">▾</span>
+      <span id="outline-title">大纲 · OUTLINE</span>
+      <span id="outline-count" class="pane-cnt"></span>
+    </div>
+    <div class="outline-search-wrap">
+      <input id="outline-filter" type="text" placeholder="筛选章节 / 图表 / 函数名…" autocomplete="off">
+    </div>
+    <div id="nav-outline" class="pane-body"></div>
+  </div>
+</nav>
+
+<main id="main"></main>
+
+<!-- Slide-over Code Peek Drawer (for inspecting `file:line` refs directly from Wiki & State Machines) -->
+<section id="peek-drawer" class="peek-drawer" hidden>
+  <div class="peek-head">
+    <span class="peek-badge">源码速览</span>
+    <code id="peek-loc" class="peek-loc"></code>
+    <div class="spacer"></div>
+    <button id="peek-ask-btn" class="btn small">💬 问这段代码</button>
+    <a id="peek-jump-btn" class="btn small primary" href="#/">进入逐行精读 ↗</a>
+    <button id="peek-close-btn" class="icon" title="关闭 (Esc)">✕</button>
+  </div>
+  <div class="peek-body">
+    <div id="peek-code" class="peek-code"></div>
+    <div id="peek-note" class="peek-note md"></div>
+  </div>
+</section>
+
+<!-- Lightweight Hover Code Preview Popover -->
+<div id="ref-popover" class="ref-popover" hidden></div>
+
+<!-- Quick Repo File Finder Modal (⌘/Ctrl+K) -->
+<div id="quickfile-modal" class="qf-backdrop" hidden>
+  <div class="qf-dialog">
+    <div class="qf-head">
+      <span>🔍</span>
+      <input id="qf-input" type="text" placeholder="输入文件名或路径打开仓库内任意源文件（即便未列入当前切片也可直接阅读与提问）…" autocomplete="off">
+      <button id="qf-close" class="icon">✕</button>
+    </div>
+    <div id="qf-list" class="qf-list"></div>
+  </div>
+</div>
+
+<aside id="askpanel">
+  <div id="ask-resizer" title="拖拽调整提问面板宽度"></div>
+
+  <div class="ask-head">
+    <b>💬 导师问答</b>
+    <span id="thread-badge" class="thread-badge">新问题</span>
+    <div class="spacer"></div>
+    <button class="btn small" id="toggle-hist-btn" title="展开/收起历史话题列表">🗂 历史 <span id="hist-count">0</span></button>
+    <button class="btn small" id="new-thread-btn" title="结束当前追问串，另起一个干净的新问题">＋ 新问题</button>
+    <button class="icon" id="close-ask" title="关闭">✕</button>
+  </div>
+
+  <div id="hist-drawer" class="hist-drawer" hidden>
+    <div class="ask-hist-head">
+      <b>话题记录</b>
+      <span class="small muted">点任意一条展开阅读或追问</span>
+      <div class="spacer"></div>
+      <label class="small muted"><input type="checkbox" id="hist-all"> 全部页面</label>
+    </div>
+    <div id="ask-history"></div>
+  </div>
+
+  <div id="ask-thread" class="ask-thread"></div>
+
+  <div id="ask-composer" class="ask-composer">
+    <div id="composer-bar" class="composer-bar" title="点击展开输入框">
+      <span id="composer-bar-label" class="composer-bar-label">✏️ 点击此处展开输入框提问 / 追问…</span>
+      <span id="ask-status-mini" class="small muted"></span>
+      <button class="btn small" id="expand-comp-btn" type="button">展开 ▴</button>
+    </div>
+
+    <div class="composer-body">
+      <div class="composer-top">
+        <div id="ask-context" class="ask-context muted">未选中代码或图表</div>
+        <button class="btn small" id="toggle-opts-btn" type="button" title="展开/收起模型与思考强度设置">⚙️ 参数</button>
+        <button class="btn small" id="collapse-comp-btn" type="button" title="折叠输入区，放大上方回答阅读面积">收起 ▾</button>
+      </div>
+
+      <div id="ask-opts" class="ask-opts" hidden>
+        <label class="small muted">模型
+          <select id="ask-model" title="默认跟随你在 CLI 里选的模型；也可在此单独指定">
+            <option value="">跟随 CLI 当前设置</option>
+          </select>
+        </label>
+        <label class="small muted">强度
+          <select id="ask-effort" title="默认跟随 CLI 设置">
+            <option value="" selected>默认（跟随 CLI）</option>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+            <option value="xhigh">xhigh</option>
+            <option value="max">max</option>
+          </select>
+        </label>
+        <label class="small muted" id="withcode-wrap"><input type="checkbox" id="ask-withcode" checked> 附带关联源码</label>
+      </div>
+
+      <textarea id="ask-input" placeholder="针对选中代码、状态机步骤或专题讲解提问…（⌘/Ctrl+Enter 发送）"></textarea>
+
+      <div class="ask-row">
+        <div id="ask-status" class="small muted"></div>
+        <div class="spacer"></div>
+        <button class="btn primary" id="ask-send">发起提问</button>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<div id="float-ask" class="float-ask">
+  <button id="float-ask-go" class="float-go">💬 问这几行</button>
+  <button id="float-ask-cancel" class="float-x" title="取消选择 (Esc)">✕</button>
+</div>
+
+<script src="/atlas-sdk.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

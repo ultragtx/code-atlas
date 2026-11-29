@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-atlas"
+version = "0.2.0"
+description = "Interactive 3-layer codebase explorer: Wiki & freeform HTML/SVG state machines + Focus-Range/Full line-by-line walkthrough + local AI tutor."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+code-atlas = "code_atlas.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["code_atlas*"]
+
+[tool.setuptools.package-data]
+code_atlas = ["web/*", "web/**/*"]

@@ -1,0 +1,11 @@
+#!/bin/sh
+if [ -x /opt/homebrew/bin/python3 ]; then
+  PY=/opt/homebrew/bin/python3
+elif [ -x /usr/local/bin/python3 ]; then
+  PY=/usr/local/bin/python3
+else
+  PY=python3
+fi
+SCRIPT_PATH=$("$PY" -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")
+ROOT_DIR=$(dirname "$(dirname "$SCRIPT_PATH")")
+PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m code_atlas.cli "$@"
