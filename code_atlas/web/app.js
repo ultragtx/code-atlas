@@ -30,6 +30,8 @@ const S = {
   quote: null,
   vizCtx: null,
   floatAction: 'new',
+  sessionMode: 'per_question',
+  continuousCid: null,
   session: null,
   activeThreadId: null,
   prevThreadId: null,
@@ -1387,7 +1389,15 @@ function renderContext() {
     if ($('#ctx-clear-viz')) $('#ctx-clear-viz').onclick = e => { e.preventDefault(); S.vizCtx = null; renderContext(); };
     return;
   }
-  if (badge) { badge.textContent = '新问题'; badge.classList.remove('followup'); }
+  if (badge) {
+    if (S.sessionMode === 'continuous') {
+      badge.textContent = S.continuousCid ? `🔗 连续 #${S.continuousCid.slice(0, 6)}` : '🔗 连续 · 首问';
+      badge.classList.add('followup');
+    } else {
+      badge.textContent = '⚡ 全新会话';
+      badge.classList.remove('followup');
+    }
+  }
   if (sendBtn && !S.busy) sendBtn.textContent = BUNDLE ? '静态离线模式' : '发起提问';
   if (BUNDLE && sendBtn) sendBtn.disabled = true;
   if (inp) inp.placeholder = BUNDLE ? '静态离线包不支持实时调用本地 agy CLI（请用 code-atlas serve 启动）' : '输入问题（自动附源码/专题/状态机上下文；⌘/Ctrl+Enter 发送）';
@@ -1473,6 +1483,7 @@ async function sendAsk() {
     question: q,
     thread_id: tid,
     turn: curThread ? curThread.turns.length + 1 : 1,
+    session_mode: S.sessionMode,
     is_followup: isFollowup,
     conversation_id: isFollowup ? curThread.cid : undefined,
     attach_context: attachContext,
@@ -1526,6 +1537,7 @@ async function sendAsk() {
         else if (ev === 'done') {
           if (S.streaming) { if (d.answer && !S.streaming.text) S.streaming.text = d.answer; S.streaming.done = true; }
           if (d.thread_id) S.activeThreadId = d.thread_id;
+          if (d.continuous_cid) { S.continuousCid = d.continuous_cid; updateSessionUI(); }
           setStatus(`完成 ${d.seconds}s${d.model_label || d.model ? ' · ' + (d.model_label || d.model) : ''}`);
         } else if (ev === 'error') {
           setStatus(`<span style="color:var(--red)">出错：${esc(d.text)}</span>`, true);
@@ -1666,17 +1678,67 @@ async function refreshModels(force = false) {
 }
 $('#ask-model').onchange = () => { try { localStorage.setItem('ca_model', $('#ask-model').value); } catch {} };
 
-function setSession(cid) {
-  S.session = cid || null;
-  $('#session-id').textContent = BUNDLE ? '静态离线快照' : (cid ? `绑定 ${cid.slice(0, 8)}` : '按题独立 · 可追问');
+function updateSessionUI() {
+  const isoBtn = $('#sess-mode-isolated');
+  const contBtn = $('#sess-mode-cont');
+  const cidSpan = $('#sess-cont-id');
+  const rstBtn = $('#sess-reset-cont');
+  if (!isoBtn || !contBtn) return;
+  if (BUNDLE) {
+    isoBtn.textContent = '静态离线包';
+    contBtn.hidden = true;
+    if (rstBtn) rstBtn.hidden = true;
+    return;
+  }
+  const isCont = S.sessionMode === 'continuous';
+  isoBtn.classList.toggle('active', !isCont);
+  contBtn.classList.toggle('active', isCont);
+  if (cidSpan) cidSpan.textContent = isCont ? (S.continuousCid ? '#' + S.continuousCid.slice(0, 6) : '(待建)') : '';
+  if (rstBtn) rstBtn.hidden = !isCont;
+  renderContext();
 }
-$('#session-pill').onclick = async () => {
+
+function applySessionPayload(s) {
+  if (!s) return;
+  S.sessionMode = s.mode === 'continuous' ? 'continuous' : 'per_question';
+  S.continuousCid = s.continuous_cid || null;
+  S.session = s.conversation_id || null;
+  updateSessionUI();
+}
+
+$('#sess-mode-isolated')?.addEventListener('click', async () => {
   if (BUNDLE) return;
-  const v = prompt('可选：手动绑定所有新问题到某个指定 CLI 会话 ID（留空 = 默认「每个新问题独立会话 + 话题内可无限追问」）：', S.session || '');
-  if (v === null) return;
-  const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversation_id: v.trim() }) }).then(r => r.json());
-  setSession(r.conversation_id);
-};
+  const r = await fetch('/api/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'set_mode', mode: 'per_question' }),
+  }).then(x => x.json());
+  applySessionPayload(r);
+  setStatus('已切回「⚡ 按题全新 Session」：每次新问题将启动独立干净会话');
+});
+
+$('#sess-mode-cont')?.addEventListener('click', async () => {
+  if (BUNDLE) return;
+  const r = await fetch('/api/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'set_mode', mode: 'continuous' }),
+  }).then(x => x.json());
+  applySessionPayload(r);
+  setStatus(r.continuous_cid ? `已切到「🔗 连续研读 Session #${r.continuous_cid.slice(0, 6)}」` : '已切到「🔗 连续研读模式」：下一问起将跨页面保留上下文');
+});
+
+$('#sess-reset-cont')?.addEventListener('click', async () => {
+  if (BUNDLE) return;
+  const r = await fetch('/api/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'reset_continuous' }),
+  }).then(x => x.json());
+  applySessionPayload(r);
+  startNewThread(true);
+  setStatus('已清空旧的连续会话记忆，下一问将开启一个全新的连续研读 Session');
+});
 $('#toggle-ask').onclick = () => document.body.classList.contains('ask-open') ? closeAsk() : openAsk(false);
 $('#close-ask').onclick = closeAsk;
 $('#ask-send').onclick = sendAsk;
@@ -1698,10 +1760,10 @@ $('#hist-all').onchange = renderHistoryList;
   try { visited = new Set(JSON.parse(localStorage.getItem(S.siteKey + '_visited') || '[]')); } catch {}
   renderSliceSelector();
   if (!BUNDLE) {
-    try { const s = await fetch('/api/session').then(r => r.json()); setSession(s.conversation_id); } catch { setSession(null); }
+    try { const s = await fetch('/api/session').then(r => r.json()); applySessionPayload(s); } catch { updateSessionUI(); }
     refreshModels(false);
   } else {
-    setSession(null);
+    updateSessionUI();
   }
   window.addEventListener('hashchange', route);
   await route();

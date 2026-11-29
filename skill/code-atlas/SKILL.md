@@ -74,6 +74,7 @@ Read [references/visual_primitives.md](./references/visual_primitives.md) and [r
 For non-trivial sites, **parallelize across `self` subagents** with disjoint file ownership:
 - **Visual & Wiki Subagent(s)**: Author `overview.md`, `wiki/*.md`, and interactive `visuals/*.js` (`Atlas.register('<id>', ...)`).
 - **Annotation Subagent(s)**: Author `annotations/<relpath>.md` (100% coverage of full files in `full` mode, or 100% coverage of declared `focus` ranges in `sliced` mode).
+- **Distilled Build Context (`<site>/atlas_context.md`)**: At the end of authoring, distill a concise **1,000–1,500 word Author's Mental Model & Gotchas Note** (`atlas_context.md`) summarizing the site's file/wiki map, cross-file invariants, and non-obvious implementation traps. `code-atlas serve` automatically mounts `<site>` via `--add-dir` and injects `atlas_context.md` into Turn 1 of every new Q&A session so the AI tutor inherits the site-builder's global insight at minimal token cost.
 
 ### Step 4: Validate Zero Broken Refs, JS Syntax, & Coverage
 

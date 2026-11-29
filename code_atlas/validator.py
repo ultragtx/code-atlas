@@ -200,6 +200,9 @@ def validate_site(site_target: Path, min_coverage: float = 95.0, allow_missing: 
     ov_file = cfg.get("overview_file", "overview.md")
     if ov_file:
         docs_to_check.append((ov_file, base / ov_file))
+    ctx_file = cfg.get("context_file", "atlas_context.md")
+    if ctx_file and (base / ctx_file).is_file():
+        docs_to_check.append((ctx_file, base / ctx_file))
     for w in cfg.get("wiki", []):
         wfile = w.get("file", "")
         docs_to_check.append((f"wiki:{w.get('id', wfile)}", base / wfile))

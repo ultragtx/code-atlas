@@ -112,6 +112,14 @@ def cmd_init(args: argparse.Namespace) -> int:
             encoding="utf-8",
         )
 
+    ctx_md = out_dir / "atlas_context.md"
+    if not ctx_md.exists() or args.force:
+        ctx_md.write_text(
+            f"# {title} · 建站作者内参\n\n"
+            f"在此浓缩全站核心架构主线、跨文件隐式不变量与易踩坑点（约 1,000-1,500 字），新提问 Session 首轮将自动注入本文件。\n",
+            encoding="utf-8",
+        )
+
     gi = out_dir / ".gitignore"
     if not gi.exists():
         gi.write_text("data/tutor_state.json\n__pycache__/\n", encoding="utf-8")

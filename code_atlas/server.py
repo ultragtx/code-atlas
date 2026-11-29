@@ -297,6 +297,28 @@ class SiteContext:
             "chapters": chapters,
         }
 
+    def build_auto_site_index(self) -> str:
+        lines = [f"### 站点结构速查（精读目录：{self.site_dir}）"]
+        if self.cfg.get("wiki"):
+            lines.append("- **专题图解页 (L2 Wiki)**：")
+            for w in self.cfg["wiki"]:
+                lines.append(f"  - `{w.get('file')}`：{w.get('title')}（{w.get('subtitle', '')}）")
+        if self.cfg.get("chapters"):
+            lines.append("- **源码精读章节 (L3 Annotations)**：")
+            for ch in self.cfg["chapters"]:
+                f_list = [f["path"] if isinstance(f, dict) else f for f in ch.get("files", [])]
+                lines.append(f"  - {ch.get('title')}：{', '.join(f_list[:8])}")
+        return "\n".join(lines)
+
+    def load_atlas_context(self) -> str:
+        ctx_name = self.cfg.get("context_file", "atlas_context.md")
+        ctx_p = self.site_dir / ctx_name
+        if ctx_p.is_file():
+            txt = ctx_p.read_text(encoding="utf-8").strip()
+            if txt:
+                return txt[:9500]
+        return self.build_auto_site_index()
+
     def build_preamble(self) -> str:
         t = self.cfg.get("tutor") or {}
         role = t.get("role") or "资深系统架构与源码精读导师"
@@ -305,12 +327,12 @@ class SiteContext:
         title = self.cfg.get("title") or self.repo.name
         return (
             f"你是一位{role}，正在通过 Code Atlas 交互式源码图解与逐行精读站陪我精读 {title}。\n"
-            f"- 源码根目录：{self.repo}（commit {self.commit_sha}，严格只读，禁止修改文件或执行耗时命令）。\n"
+            f"- 源码根目录（主工作区）：{self.repo}（commit {self.commit_sha}，严格只读，禁止修改文件或执行耗时命令）。\n"
+            f"- 精读站与讲解目录（已通过 --add-dir 挂载到当前会话工作区）：{self.site_dir}（含 overview.md、atlas_context.md、wiki/*.md、visuals/*.js、annotations/**/*.md；跨章节关联时可直接 read_file 查阅）。\n"
             f"- 读者背景：{profile}\n"
-            f"- 效率准则：下方若已附上源码片段/带行号代码、专题讲解或状态机快照，请直接基于它们作答，"
-            f"不要重复对已附上的文件调用 read_file；仅当确实需要跨文件查证其它模块时，才精确 read_file 目标源码。\n"
+            f"- 效率准则：下方已附上建站全局内参、关联源码与实时图表快照，凡下方已给出的内容请直接作答，不要重复 read_file；仅当需要跨模块深挖下方未展开的源码或其它专题讲解时，才精确 read_file 对应文件。\n"
             f"- 回答要求：中文、GitHub 风格 Markdown；开门见山先给核心结论，再展开机制分析；{anchor}；"
-            f"引用本仓库文件请写成 `相对路径:行号`（例如 `pkg/mod.py:42-58`），前端会自动渲染为悬浮预览与页内跳转链接。"
+            f"引用源码请写成 `相对路径:行号`（例如 `pkg/mod.py:42-58`），前端会自动渲染为悬浮预览与页内跳转胶囊。"
         )
 
     def format_source_context(self, rel_path: str, start: int | None, end: int | None) -> str:
@@ -383,7 +405,7 @@ class SiteContext:
             return ""
         return "【图表关联的多文件真实源码片段】\n" + "\n\n".join(chunks)
 
-    def build_prompt(self, body: dict, first_turn: bool) -> str:
+    def build_prompt(self, body: dict, first_turn: bool, is_followup: bool = False) -> str:
         parts: list[str] = []
         file = body.get("file")
         start, end = body.get("start"), body.get("end")
@@ -400,9 +422,15 @@ class SiteContext:
 
         if first_turn:
             parts.append(self.build_preamble())
+            atlas_ctx = self.load_atlas_context()
+            if atlas_ctx:
+                parts.append(f"【建站全局认知地图与作者内参】\n{atlas_ctx}")
             parts.append("---")
+
+        if first_turn or not is_followup:
+            # Either Turn 1 of a brand-new session OR starting a new question on a new page/diagram inside Continuous Session!
             if page_ctx:
-                parts.append(f"【当前所在页面/专题】{page_ctx}")
+                parts.append(f"【{'当前所在页面/专题' if first_turn else '切换至新问题所在页面/专题'}】{page_ctx}")
             attached_canon = None
             if file:
                 resolved = self.resolve_repo_path(file)
@@ -426,7 +454,7 @@ class SiteContext:
                 parts.append(f"【当前页面/段落讲解上下文】\n{note_ctx[:3800]}")
             if quoted_block:
                 parts.append(f"【读者划选的{quote_label}】\n{quoted_block}")
-            parts.append(f"【问题】\n{body.get('question', '').strip()}")
+            parts.append(f"【{'问题' if first_turn else '新问题（承接当前连续研读会话）'}】\n{body.get('question', '').strip()}")
         else:
             if body.get("attach_context") and loc:
                 parts.append(f"【补充关注位置】{loc}")
@@ -608,6 +636,8 @@ def make_handler(ctx: SiteContext):
                 cli_def = read_cli_default_model()
                 return self.send_json(
                     {
+                        "mode": st.get("session_mode") or "per_question",
+                        "continuous_cid": st.get("continuous_cid"),
                         "conversation_id": st.get("conversation_id"),
                         "agy": shutil.which("agy"),
                         "cli_default": cli_def,
@@ -621,12 +651,28 @@ def make_handler(ctx: SiteContext):
             url = urlparse(self.path)
             if url.path == "/api/session":
                 body = self.read_body()
+                act = body.get("action") or ""
                 with ctx.state_lock:
                     st = ctx.load_state()
-                    cid = (body.get("conversation_id") or "").strip()
-                    st["conversation_id"] = cid or None
+                    if act == "set_mode":
+                        st["session_mode"] = "continuous" if body.get("mode") == "continuous" else "per_question"
+                    elif act == "reset_continuous":
+                        st["session_mode"] = "continuous"
+                        st["continuous_cid"] = None
+                    elif "conversation_id" in body:
+                        cid = (body.get("conversation_id") or "").strip()
+                        st["conversation_id"] = cid or None
+                        if cid:
+                            st["session_mode"] = "continuous"
+                            st["continuous_cid"] = cid
                     ctx.save_state(st)
-                return self.send_json({"conversation_id": st["conversation_id"]})
+                return self.send_json(
+                    {
+                        "mode": st.get("session_mode") or "per_question",
+                        "continuous_cid": st.get("continuous_cid"),
+                        "conversation_id": st.get("conversation_id"),
+                    }
+                )
             if url.path == "/api/ask":
                 return self.handle_ask(self.read_body())
             return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
@@ -658,15 +704,29 @@ def make_handler(ctx: SiteContext):
             try:
                 with ctx.state_lock:
                     st = ctx.load_state()
+                sess_mode = body.get("session_mode") or st.get("session_mode") or "per_question"
+                cont_cid = (st.get("continuous_cid") or "").strip()
                 pinned_cid = (st.get("conversation_id") or "").strip()
                 req_cid = (body.get("conversation_id") or "").strip()
                 is_followup = bool(body.get("is_followup"))
-                cid = req_cid if is_followup and req_cid else (req_cid or pinned_cid or None)
+                if is_followup and req_cid:
+                    cid = req_cid
+                elif sess_mode == "continuous":
+                    cid = cont_cid or None
+                else:
+                    cid = pinned_cid or None
                 thread_id = (body.get("thread_id") or "").strip() or uuid.uuid4().hex[:12]
                 first_turn = not cid
-                prompt = ctx.build_prompt(body, first_turn)
+                prompt = ctx.build_prompt(body, first_turn=first_turn, is_followup=is_followup)
 
-                cmd = [agy, "--output-format", "stream-json"]
+                cmd = [
+                    agy,
+                    "--output-format",
+                    "stream-json",
+                    "--disable-slash-commands",
+                    "--add-dir",
+                    str(ctx.site_dir),
+                ]
                 if cid:
                     cmd += ["--conversation", cid]
                 req_model = (body.get("model") or "").strip()
@@ -678,7 +738,12 @@ def make_handler(ctx: SiteContext):
                 cmd.append("-p=" + prompt)
 
                 m_hint = f" · 模型 {model_label_of(req_model)}" if req_model else " · 跟随 CLI 模型"
-                mode_hint = f"追问续接 {cid[:8]}" if cid else "新话题(独立 btw)"
+                if is_followup and cid:
+                    mode_hint = f"话题内追问 {cid[:8]}"
+                elif sess_mode == "continuous":
+                    mode_hint = f"连续研读续接 {cid[:8]}" if cid else "开启全新连续研读 Session (已挂载源码+讲解双目录)"
+                else:
+                    mode_hint = "全新独立 Session (已挂载源码+讲解双目录)"
                 self.sse("status", {"text": f"启动 agy（{mode_hint}{m_hint}）…"})
                 t0 = time.time()
                 proc = subprocess.Popen(
@@ -743,6 +808,13 @@ def make_handler(ctx: SiteContext):
                     self.sse("error", {"text": f"agy 没有返回回答（exit={proc.returncode}）。最后的输出：\n{tail}"})
                     return
 
+                if sess_mode == "continuous" and new_cid:
+                    with ctx.state_lock:
+                        st_upd = ctx.load_state()
+                        if st_upd.get("session_mode") == "continuous" and not st_upd.get("continuous_cid"):
+                            st_upd["continuous_cid"] = new_cid
+                            ctx.save_state(st_upd)
+
                 used_model = detect_turn_model(new_cid) or (req_model or read_cli_default_model())
                 used_label = model_label_of(used_model)
                 quote = (body.get("quote") or "").strip()
@@ -765,6 +837,8 @@ def make_handler(ctx: SiteContext):
                     "model": used_model,
                     "model_label": used_label,
                     "seconds": round(time.time() - t0, 1),
+                    "session_mode": sess_mode,
+                    "continuous_cid": new_cid if sess_mode == "continuous" else None,
                     "exit_code": proc.returncode,
                 }
                 ctx.append_history(rec)

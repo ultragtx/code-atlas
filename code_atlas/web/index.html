@@ -51,7 +51,11 @@
   <div id="crumb"></div>
   <div class="spacer"></div>
   <button id="open-quickfile" class="btn small" title="快速搜索并打开仓库内任意源文件 (⌘/Ctrl+K)">🔍 搜源码 <kbd>⌘K</kbd></button>
-  <div id="session-pill" title="默认每个新问题独立会话（可多轮追问）；点击也可手动绑定到指定 CLI 会话 ID">模式：<b id="session-id">按题独立 · 可追问</b></div>
+  <div id="session-switch" class="sess-switch">
+    <button type="button" id="sess-mode-isolated" class="sess-btn active" title="每次发起新问题都创建彻底干净的独立 Session（双目录挂载 + 自动注入建站内参；同题内可追问）">⚡ 按题全新</button>
+    <button type="button" id="sess-mode-cont" class="sess-btn" title="跨页面、跨图表提问共享同一个连续研读 Session，保留你之前的提问脉络">🔗 连续研读 <span id="sess-cont-id" class="sess-cid"></span></button>
+    <button type="button" id="sess-reset-cont" class="sess-reset" title="清空当前连续研读记忆，下一问起开启一个全新的连续 Session" hidden>🔄 新开</button>
+  </div>
   <button id="theme-toggle" class="btn small" title="切换亮色 / 暗色主题">🌙 暗色</button>
   <button id="toggle-ask" class="btn small primary">💬 导师问答</button>
 </header>

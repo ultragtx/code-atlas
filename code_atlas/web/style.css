@@ -362,3 +362,13 @@ select { background: var(--bg); color: var(--fg); border: 1px solid var(--line);
   body.ask-open:not(.nav-collapsed) .note-inner { position: static; }
   body.ask-open:not(.nav-collapsed) .peek-code { border-right: none; border-bottom: 1px solid var(--line); max-height: 200px; }
 }
+
+.sess-switch { display: inline-flex; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; flex-shrink: 0; }
+.sess-btn { border: none; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 500; }
+.sess-btn + .sess-btn { border-left: 1px solid var(--line); }
+.sess-btn:hover { color: var(--strong); background: var(--bg2); }
+.sess-btn.active { background: var(--active-bg); color: var(--accent); font-weight: 700; }
+.sess-cid { font-family: var(--mono); font-size: 10.5px; color: var(--green); font-weight: 600; }
+.sess-reset { border: none; border-left: 1px solid var(--line); background: var(--amber-bg); color: var(--accent2); font-size: 11.5px; font-weight: 600; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+.sess-reset:hover { filter: brightness(0.95); }
+.sess-reset[hidden] { display: none !important; }
