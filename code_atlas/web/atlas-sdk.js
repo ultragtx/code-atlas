@@ -1,7 +1,5 @@
 /* ==========================================================================
    Code Atlas · Freeform Visual & State-Machine SDK (`window.Atlas`)
-   Provides reusable interactive controllers, code-ref chips, diff helpers,
-   and Tutor/Peek bridges while leaving HTML/SVG rendering 100% unconstrained.
    ========================================================================== */
 'use strict';
 
@@ -15,6 +13,30 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+
+  function formatMath(tex) {
+    let h = esc(tex.trim());
+    h = h
+      .replace(/\\(?:text|mathrm|mathbf)\{([^{}]*)\}/g, '$1')
+      .replace(/\\sum(?![A-Za-z])/g, '∑')
+      .replace(/\\prod(?![A-Za-z])/g, '∏')
+      .replace(/\\times(?![A-Za-z])/g, '×')
+      .replace(/\\cdot(?![A-Za-z])/g, '·')
+      .replace(/\\(?:le|leq)(?![A-Za-z])/g, '≤')
+      .replace(/\\(?:ge|geq)(?![A-Za-z])/g, '≥')
+      .replace(/\\(?:ne|neq)(?![A-Za-z])/g, '≠')
+      .replace(/\\approx(?![A-Za-z])/g, '≈')
+      .replace(/\\equiv(?![A-Za-z])/g, '≡')
+      .replace(/\\(?:to|rightarrow)(?![A-Za-z])/g, '→')
+      .replace(/\\leftarrow(?![A-Za-z])/g, '←')
+      .replace(/\\(?:dots|cdots|ldots)(?![A-Za-z])/g, '…')
+      .replace(/\\infty(?![A-Za-z])/g, '∞')
+      .replace(/\^\{([^{}]+)\}/g, '<sup>$1</sup>')
+      .replace(/_\{([^{}]+)\}/g, '<sub>$1</sub>')
+      .replace(/\^([A-Za-z0-9+-])/g, '<sup>$1</sup>')
+      .replace(/_([A-Za-z0-9+-])/g, '<sub>$1</sub>');
+    return `<span class="ca-math">${h}</span>`;
+  }
 
   function parseRefString(raw) {
     const m = String(raw || '').trim().match(/^([^:#\s]+)(?:[:#]L?(\d+)(?:-L?(\d+))?)?$/);
@@ -49,15 +71,23 @@
 
   function inlineLite(text) {
     if (!text) return '';
-    const codes = [];
-    const masked = String(text).replace(/`([^`]+)`/g, (_, inner) => {
+    const tokens = [];
+    let masked = String(text).replace(/`([^`]+)`/g, (_, inner) => {
       const pm = inner.match(/^([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):L?(\d+)(?:-L?(\d+))?$/);
       const html = pm ? ref(inner) : `<code>${esc(inner)}</code>`;
-      codes.push(html);
-      return `\x00C${codes.length - 1}\x00`;
+      tokens.push(html);
+      return `\x00T${tokens.length - 1}\x00`;
     });
-    let h = esc(masked).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    return h.replace(/\x00C(\d+)\x00/g, (_, idx) => codes[+idx]);
+    masked = masked.replace(/(?<!\$)\$(?!\$)(\S(?:[^$\n]*?\S)?)\$(?!\$)/g, (_, tex) => {
+      tokens.push(formatMath(tex));
+      return `\x00T${tokens.length - 1}\x00`;
+    });
+    let h = esc(masked)
+      .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
+      .replace(/&lt;code&gt;([\s\S]*?)&lt;\/code&gt;/gi, '<code>$1</code>')
+      .replace(/&lt;b&gt;([\s\S]*?)&lt;\/b&gt;/gi, '<strong>$1</strong>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    return h.replace(/\x00T(\d+)\x00/g, (_, idx) => tokens[+idx]);
   }
 
   function register(id, renderFn) {
@@ -314,6 +344,7 @@
   window.TUTOR_DEMOS = window.TUTOR_DEMOS || {};
   window.Atlas = {
     esc,
+    formatMath,
     ref,
     parseRef: parseRefString,
     diffVal,

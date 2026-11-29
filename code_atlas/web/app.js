@@ -137,7 +137,12 @@ function inl(s) {
     codes.push(html);
     return `\x00C${codes.length - 1}\x00`;
   });
-  let h = esc(masked);
+  const maskedMath = masked.replace(/(?<!\$)\$(?!\$)(\S(?:[^$\n]*?\S)?)\$(?!\$)/g, (_, tex) => {
+    const html = window.Atlas && window.Atlas.formatMath ? window.Atlas.formatMath(tex) : esc(tex);
+    codes.push(html);
+    return `\x00C${codes.length - 1}\x00`;
+  });
+  let h = esc(maskedMath).replace(/&lt;br\s*\/?&gt;/gi, '<br>');
   h = h.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => {
     if (u.startsWith('#/wiki/') || u.startsWith('#/')) return `<a href="${u}">${t}</a>`;
     const local = repoHref(u);

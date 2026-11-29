@@ -1,7 +1,5 @@
 /* ==========================================================================
    Code Atlas · Freeform HTML/SVG Visual & State-Machine Primitives (`atlas-ui.css`)
-   Designed so Agents can compose rich multi-view architectures, concrete trace
-   state machines, tensor/memory maps, and swimlanes without Mermaid's limits.
    ========================================================================== */
 
 /* --- Code Reference Smart Chip (`<a class="code-ref" data-ref="path:s-e">`) --- */
@@ -21,6 +19,7 @@
   text-decoration: none !important;
   white-space: nowrap;
   vertical-align: baseline;
+  flex-shrink: 0;
   transition: border-color .12s, background .12s;
 }
 .code-ref::before { content: "⌗"; font-size: 10px; opacity: .75; }
@@ -63,8 +62,15 @@
 .viz-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .viz-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .viz-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 980px) {
+
+@media (max-width: 1020px) {
   .viz-split, .viz-grid-2, .viz-grid-3, .viz-grid-4 { grid-template-columns: 1fr; }
+}
+@media (max-width: 1580px) {
+  body.ask-open:not(.nav-collapsed) .viz-split,
+  body.ask-open:not(.nav-collapsed) .viz-grid-2,
+  body.ask-open:not(.nav-collapsed) .viz-grid-3 { grid-template-columns: 1fr; }
+  body.ask-open:not(.nav-collapsed) .viz-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* --- Semantic Badges & Pills --- */
@@ -78,6 +84,7 @@
   border-radius: 10px;
   font-family: var(--mono);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .v-badge.blue { background: var(--used-bg); color: var(--accent); border: 1px solid rgba(9, 105, 218, 0.25); }
 .v-badge.green { background: var(--shared-bg); color: var(--green); border: 1px solid rgba(26, 127, 55, 0.28); }
@@ -106,6 +113,7 @@
   font-size: 12.2px;
   cursor: pointer;
   font-weight: 500;
+  white-space: nowrap;
 }
 .ca-scen-btn:hover { border-color: var(--accent); }
 .ca-scen-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -129,6 +137,7 @@
   font-size: 11.5px;
   font-family: var(--mono);
   cursor: pointer;
+  white-space: nowrap;
   transition: all .12s;
 }
 .ca-step-pill:hover { border-color: var(--accent); color: var(--fg); }
@@ -145,7 +154,7 @@
 }
 .ca-step-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ca-step-title { font-weight: 700; font-size: 14px; color: var(--strong); }
-.ca-step-explain { font-size: 13px; color: var(--fg); line-height: 1.55; }
+.ca-step-explain { font-size: 13px; color: var(--fg); line-height: 1.58; }
 .ca-stage { padding: 14px 16px; overflow-x: auto; }
 
 /* --- Architecture & FSM Nodes (`.v-node`) --- */
@@ -156,6 +165,7 @@
   padding: 10px 12px;
   transition: border-color .16s, box-shadow .16s, opacity .16s, transform .14s;
   position: relative;
+  min-width: 0;
 }
 .v-node:hover { border-color: var(--accent); }
 .v-node.active {
@@ -168,9 +178,32 @@
 .v-node.err { border-color: var(--red); background: var(--red-bg); }
 .v-node.purple { border-color: var(--purple); background: var(--purple-bg); }
 .v-node.dim { opacity: 0.42; }
-.v-node-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; font-size: 13.2px; color: var(--strong); margin-bottom: 4px; }
-.v-node-sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
-.v-kv { display: flex; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 11.5px; padding: 2px 0; border-top: 1px dashed var(--line); margin-top: 4px; }
+.v-node-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-weight: 700;
+  font-size: 13.2px;
+  color: var(--strong);
+  margin-bottom: 4px;
+}
+.v-node-sub { font-size: 12px; color: var(--muted); line-height: 1.48; }
+.v-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 3px 0;
+  border-top: 1px dashed var(--line);
+  margin-top: 4px;
+}
+.v-kv > :first-child { color: var(--muted); }
+.v-kv > :last-child { margin-left: auto; text-align: right; }
 
 /* --- Memory Blocks, Tensor Shapes, & Queues --- */
 .mem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
@@ -182,6 +215,7 @@
   font-family: var(--mono);
   font-size: 11.5px;
   transition: all .18s;
+  min-width: 0;
 }
 .mem-block.free { border-style: dashed; opacity: 0.72; }
 .mem-block.used { border-color: var(--accent); background: var(--used-bg); }
@@ -211,7 +245,7 @@
 .snap-tbl { width: 100%; border-collapse: collapse; font-size: 12.2px; }
 .snap-tbl th, .snap-tbl td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
 .snap-tbl th { background: var(--bg3); font-weight: 600; color: var(--strong); }
-.val-diff { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); background: var(--amber-bg); padding: 0 5px; border-radius: 4px; }
+.val-diff { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-family: var(--mono); background: var(--amber-bg); padding: 0 5px; border-radius: 4px; }
 .val-old { text-decoration: line-through; color: var(--muted); font-size: 11px; }
 .val-new { color: var(--strong); font-weight: 700; }
 
