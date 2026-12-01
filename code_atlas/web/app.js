@@ -7,6 +7,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const T = (k, v) => (window.Atlas && window.Atlas.t ? window.Atlas.t(k, v) : k);
 
 const S = {
   manifest: null,
@@ -289,10 +290,10 @@ const api = {
     if (BUNDLE) {
       const f = BUNDLE.files[path];
       if (f) return f;
-      throw new Error('静态导出包仅包含当前切片内声明的源文件');
+      throw new Error(T('err_static_missing_file'));
     }
     const r = await fetch('/api/file?path=' + encodeURIComponent(path));
-    if (!r.ok) throw new Error('找不到源码文件: ' + path);
+    if (!r.ok) throw new Error(T('err_file_not_found', { path }));
     return r.json();
   },
   async snippet(path, start, end) {
@@ -440,7 +441,7 @@ function renderSliceSelector() {
   }
   bar.hidden = false;
   sel.innerHTML =
-    (slices.length > 1 ? `<option value="">全部专题 (${slices.length})</option>` : '') +
+    (slices.length > 1 ? `<option value="">${esc(T('all_slices', { n: slices.length }))}</option>` : '') +
     slices.map(s => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');
   if (slices.length === 1 && !S.activeSlice) S.activeSlice = slices[0].id;
   sel.value = S.activeSlice;
@@ -450,11 +451,11 @@ function renderSidebar() {
   const box = $('#nav-files');
   if (!box || !S.manifest) return;
   const routeHash = decodeURIComponent(location.hash || '#/');
-  let h = `<a class="nav-item ${S.pageKind === 'home' ? 'active' : ''}" href="#/"><span class="nav-lbl">🏠 架构全景与导读</span></a>`;
+  let h = `<a class="nav-item ${S.pageKind === 'home' ? 'active' : ''}" href="#/"><span class="nav-lbl">${esc(T('nav_home'))}</span></a>`;
 
   const wikis = (S.manifest.wiki || []).filter(w => inActiveSlice(w.slice));
   if (wikis.length) {
-    h += `<div class="nav-sec">🗺️ 专题图解 · WIKI</div>`;
+    h += `<div class="nav-sec">${esc(T('nav_wiki_sec'))}</div>`;
     for (const w of wikis) {
       const act = S.pageKind === 'wiki' && S.wikiId === w.id;
       h += `<a class="nav-item ${act ? 'active' : ''}" href="#/wiki/${encodeURIComponent(w.id)}" title="${esc(w.subtitle || w.title)}">
@@ -466,7 +467,7 @@ function renderSidebar() {
 
   const chs = (S.manifest.chapters || []).filter(c => inActiveSlice(c.slice));
   if (chs.length) {
-    h += `<div class="nav-sec">🔬 源码精读 · CODE</div>`;
+    h += `<div class="nav-sec">${esc(T('nav_code_sec'))}</div>`;
     for (const ch of chs) {
       h += `<div class="nav-ch">${esc(ch.title)}</div>`;
       for (const f of ch.files) {
@@ -476,7 +477,7 @@ function renderSidebar() {
         h += `<a class="nav-item nav-file ${act ? 'active' : ''}" href="#/file/${f.path}" title="${esc(f.path + (f.note ? ' — ' + f.note : ''))}">
           <span class="dot ${dotCls}"></span>
           <span class="nav-lbl">${esc(shortLabel(f.path))}${visited.has(f.path) ? ' ✓' : ''}</span>
-          ${isSlicedFile ? `<span class="nav-tag slice">切片</span>` : ''}
+          ${isSlicedFile ? `<span class="nav-tag slice">${esc(T('nav_slice_tag'))}</span>` : ''}
           <span class="n">${f.lines}</span>
         </a>`;
       }
@@ -484,14 +485,14 @@ function renderSidebar() {
   }
 
   if (S.pageKind === 'file' && S.file && !S.allowed.has(S.file)) {
-    h += `<div class="nav-sec">📂 临时查阅源码</div>
+    h += `<div class="nav-sec">${esc(T('nav_adhoc_sec'))}</div>
       <a class="nav-item nav-file active" href="#/file/${S.file}">
         <span class="dot pending"></span><span class="nav-lbl">${esc(shortLabel(S.file))}</span>
         <span class="n">${S.srcLines.length}</span>
       </a>`;
   }
 
-  h += `<div class="nav-sec">资料</div><a class="nav-item ${routeHash === '#/history' ? 'active' : ''}" href="#/history"><span class="nav-lbl">🗂 全部问答记录</span></a>`;
+  h += `<div class="nav-sec">${esc(T('nav_res_sec'))}</div><a class="nav-item ${routeHash === '#/history' ? 'active' : ''}" href="#/history"><span class="nav-lbl">${esc(T('nav_all_hist'))}</span></a>`;
   box.innerHTML = h;
   renderOutline();
 }
@@ -508,21 +509,21 @@ function renderOutline() {
   const q = ($('#outline-filter')?.value || '').trim().toLowerCase();
 
   if (S.pageKind === 'file' && S.file && S.srcLines.length) {
-    if (ttl) ttl.textContent = '符号大纲 · SYMBOLS';
+    if (ttl) ttl.textContent = T('outline_symbols_hdr');
     S.symbols = parseSymbols(S.srcLines, S.file);
     const isSliced = S.fileMeta?.mode === 'sliced' && S.blocks.length > 0;
     const list = q ? S.symbols.filter(s => s.name.toLowerCase().includes(q)) : S.symbols;
     if (cnt) cnt.textContent = String(S.symbols.length);
     if (!list.length) {
-      box.innerHTML = `<div class="outline-empty">${S.symbols.length ? '无匹配符号' : '本文件无类或函数定义'}</div>`;
+      box.innerHTML = `<div class="outline-empty">${esc(S.symbols.length ? T('outline_no_match') : T('outline_no_sym'))}</div>`;
       return;
     }
     box.innerHTML = list.map(s => {
       const inFocus = !isSliced || isLineInBlocks(s.line);
-      return `<a class="sym-item lv${s.level} ${inFocus ? '' : 'dim-sym'}" data-sym-line="${s.line}" title="跳转到 ${esc(s.name)} (L${s.line})">
+      return `<a class="sym-item lv${s.level} ${inFocus ? '' : 'dim-sym'}" data-sym-line="${s.line}" title="${esc(T('jump_sym_tip', { name: s.name, line: s.line }))}">
         <span class="sym-ic ${s.kind}">${s.icon}</span>
         <span class="sym-name">${esc(s.name)}</span>
-        ${isSliced && inFocus ? `<span class="sym-tag focus-dot">重点</span>` : (s.tag ? `<span class="sym-tag">${esc(s.tag)}</span>` : '')}
+        ${isSliced && inFocus ? `<span class="sym-tag focus-dot">${esc(T('outline_focus_tag'))}</span>` : (s.tag ? `<span class="sym-tag">${esc(s.tag)}</span>` : '')}
         <span class="sym-ln">L${s.line}</span>
       </a>`;
     }).join('');
@@ -530,7 +531,7 @@ function renderOutline() {
     return;
   }
 
-  if (ttl) ttl.textContent = '本页章节与图表 · TOC';
+  if (ttl) ttl.textContent = T('outline_toc_hdr');
   S.symbols = [];
   const items = $$('#main h1, #main h2, #main h3, #main .viz-title');
   const filtered = q ? items.filter(el => el.textContent.toLowerCase().includes(q)) : items;
@@ -544,7 +545,7 @@ function renderOutline() {
           <span class="sym-name">${esc(el.textContent)}</span>
         </a>`;
       }).join('')
-    : `<div class="outline-empty">本页暂无小节标题</div>`;
+    : `<div class="outline-empty">${esc(T('outline_no_sec'))}</div>`;
 }
 
 function syncOutlineActive() {
@@ -602,24 +603,24 @@ function expandFoldElement(foldEl, mode = 'all') {
       const html = `
         <div class="seg gap" data-seg-start="${s}" data-seg-end="${topEnd}">
           <div class="code">${renderCodeLinesHtml(s, topEnd)}</div>
-          <div class="note"><div class="note-inner">（上下文代码 L${s}-L${topEnd}）<button class="btn small qbtn" data-ask="${s}-${topEnd}" style="margin-left:6px">问这段</button></div></div>
+          <div class="note"><div class="note-inner">${esc(T('ctx_lines_lbl', { s, e: topEnd }))}<button class="btn small qbtn" data-ask="${s}-${topEnd}" style="margin-left:6px">${esc(T('ask_seg_btn'))}</button></div></div>
         </div>
         <div class="seg-fold" data-fold-start="${topEnd + 1}" data-fold-end="${botStart - 1}">
           <div class="seg-fold-bar">
-            <span>⋯ 仍折叠 <b>L${topEnd + 1}–L${botStart - 1}</b>（${midCount} 行）</span>
-            <button type="button" class="btn small" data-unfold="all">▾ 展开剩余全部</button>
+            <span>${T('fold_still', { s: topEnd + 1, e: botStart - 1, n: midCount })}</span>
+            <button type="button" class="btn small" data-unfold="all">${esc(T('unfold_rest'))}</button>
           </div>
         </div>
         <div class="seg gap" data-seg-start="${botStart}" data-seg-end="${e}">
           <div class="code">${renderCodeLinesHtml(botStart, e)}</div>
-          <div class="note"><div class="note-inner">（上下文代码 L${botStart}-L${e}）<button class="btn small qbtn" data-ask="${botStart}-${e}" style="margin-left:6px">问这段</button></div></div>
+          <div class="note"><div class="note-inner">${esc(T('ctx_lines_lbl', { s: botStart, e }))}<button class="btn small qbtn" data-ask="${botStart}-${e}" style="margin-left:6px">${esc(T('ask_seg_btn'))}</button></div></div>
         </div>`;
       foldEl.outerHTML = html;
     } else {
       S.expandedFolds.add(`${s}-${e}`);
       foldEl.outerHTML = `<div class="seg gap" data-seg-start="${s}" data-seg-end="${e}">
         <div class="code">${renderCodeLinesHtml(s, e)}</div>
-        <div class="note"><div class="note-inner">（已展开非焦点源码 L${s}-L${e}，可点行号直接向导师提问）<button class="btn small qbtn" data-ask="${s}-${e}" style="margin-left:6px">问这段</button></div></div>
+        <div class="note"><div class="note-inner">${esc(T('unfolded_lbl', { s, e }))}<button class="btn small qbtn" data-ask="${s}-${e}" style="margin-left:6px">${esc(T('ask_seg_btn'))}</button></div></div>
       </div>`;
     }
   }, false);
@@ -671,7 +672,7 @@ async function route() {
 }
 
 async function showHome() {
-  $('#crumb').textContent = '架构全景';
+  $('#crumb').textContent = T('crumb_home');
   S.pageTitle = S.manifest.title;
   const wikis = (S.manifest.wiki || []).filter(w => inActiveSlice(w.slice));
   const chs = (S.manifest.chapters || []).filter(c => inActiveSlice(c.slice));
@@ -683,21 +684,31 @@ async function showHome() {
 
   let cardsHtml = '';
   if (wikis.length) {
-    cardsHtml += `<h2>🗺️ 深度机制图解与交互状态机（L2 专题页）</h2>
+    cardsHtml += `<h2>${esc(T('home_l2_hdr'))}</h2>
       <div class="cards">${wikis.map(w => `<div class="card" onclick="location.hash='#/wiki/${encodeURIComponent(w.id)}'">
         <h3>📘 ${esc(w.title)} ${w.badge ? `<span class="v-badge purple" style="margin-left:auto">${esc(w.badge)}</span>` : ''}</h3>
-        <div class="muted small">${esc(w.subtitle || '点击查看跨文件多维 HTML/SVG 架构图与样例状态机推演')}</div>
+        <div class="muted small">${esc(w.subtitle || T('home_l2_sub_default'))}</div>
       </div>`).join('')}</div>`;
   }
 
-  cardsHtml += `<h2>🔬 源码${isSliced ? '关键切片' : '逐行'}精读（L3 代码阅读器）</h2>
+  cardsHtml += `<h2>${esc(isSliced ? T('home_l3_sliced_hdr') : T('home_l3_full_hdr'))}</h2>
     <div class="cards">${chs.map(c => `<div class="card" onclick="location.hash='#/file/${c.files[0]?.path || ''}'">
       <h3>${esc(c.title)}</h3><div class="small">${esc(c.desc || '')}</div>
-      <div class="files">${c.files.map(f => `${visited.has(f.path) ? '✓ ' : ''}${esc(f.path)} (${f.mode === 'sliced' && f.focus ? '重点切片/' + f.lines + '行' : f.lines + '行'})`).join('<br>')}</div>
+      <div class="files">${c.files.map(f => `${visited.has(f.path) ? '✓ ' : ''}${esc(f.path)} (${esc(f.mode === 'sliced' && f.focus ? T('home_file_sliced_stat', { n: f.lines }) : T('home_file_full_stat', { n: f.lines }))})`).join('<br>')}</div>
     </div>`).join('')}</div>`;
 
+  const metaLine = T('home_meta', {
+    repo: esc(S.manifest.repo_name),
+    commit: esc(S.manifest.commit),
+    mode: esc(isSliced ? T('home_mode_sliced') : T('home_mode_full')),
+    ann,
+    totalFiles: all.length,
+    done,
+    totalLines: total,
+  });
+
   $('#main').innerHTML = `<div class="wiki-wrap md">
-    <p class="muted small" style="margin:0 0 6px">仓库：<code>${esc(S.manifest.repo_name)}</code> @ <code>${esc(S.manifest.commit)}</code> · 模式：<b>${isSliced ? '局部功能深度切片 (Sliced)' : '全量逐行精读 (Full)'}</b> · 已覆盖 ${ann}/${all.length} 个核心文件 · 阅读进度 ${done}/${total} 行</p>
+    <p class="muted small" style="margin:0 0 6px">${metaLine}</p>
     <div class="progress"><div style="width:${total ? (100 * done / total).toFixed(1) : 0}%"></div></div>
     ${S.manifest.overview_md ? md(S.manifest.overview_md) : `<h1>${esc(S.manifest.title)}</h1>`}
     ${cardsHtml}
@@ -713,10 +724,10 @@ async function showWiki(wikiId) {
   S.file = null;
   S.srcLines = [];
   const main = $('#main');
-  main.innerHTML = '<p class="muted">加载专题图解页…</p>';
+  main.innerHTML = `<p class="muted">${esc(T('loading_wiki'))}</p>`;
   const data = await api.wiki(wikiId);
   S.wikiMd = data.markdown || '';
-  S.pageTitle = `专题：${data.title || wikiId}`;
+  S.pageTitle = T('page_prefix_wiki', { title: data.title || wikiId });
   $('#crumb').textContent = `wiki / ${data.title || wikiId}`;
 
   const wikis = (S.manifest.wiki || []).filter(w => inActiveSlice(w.slice));
@@ -726,14 +737,14 @@ async function showWiki(wikiId) {
 
   main.innerHTML = `<div class="wiki-wrap md">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-      <a href="#/" class="small muted">← 返回全景</a>
+      <a href="#/" class="small muted">${esc(T('back_overview'))}</a>
       ${data.badge ? `<span class="v-badge purple">${esc(data.badge)}</span>` : ''}
-      <span class="small muted">提示：悬浮页面内任意 <code>⌗ 文件:行号</code> 可预览源码，点击可拉出底部源码对照抽屉</span>
+      <span class="small muted">${T('wiki_ref_tip')}</span>
     </div>
     ${md(S.wikiMd)}
     <div style="display:flex;justify-content:space-between;margin-top:32px;padding-top:14px;border-top:1px solid var(--line)">
-      ${prevW ? `<a class="btn" href="#/wiki/${encodeURIComponent(prevW.id)}">← 上一专题：${esc(prevW.title)}</a>` : `<a class="btn" href="#/">← 架构全景</a>`}
-      ${nextW ? `<a class="btn primary" href="#/wiki/${encodeURIComponent(nextW.id)}">下一专题：${esc(nextW.title)} →</a>` : (firstFile ? `<a class="btn primary" href="#/file/${firstFile.path}">进入源码逐行精读 →</a>` : '<span></span>')}
+      ${prevW ? `<a class="btn" href="#/wiki/${encodeURIComponent(prevW.id)}">${esc(T('prev_wiki', { title: prevW.title }))}</a>` : `<a class="btn" href="#/">${esc(T('back_arch'))}</a>`}
+      ${nextW ? `<a class="btn primary" href="#/wiki/${encodeURIComponent(nextW.id)}">${esc(T('next_wiki', { title: nextW.title }))}</a>` : (firstFile ? `<a class="btn primary" href="#/file/${firstFile.path}">${esc(T('enter_l3'))}</a>` : '<span></span>')}
     </div>
   </div>`;
 
@@ -747,17 +758,17 @@ async function showFile(path, l1, l2) {
   S.pageKind = 'file';
   S.wikiId = null;
   if (S.file !== path) {
-    main.innerHTML = '<p class="muted">加载源码与逐行讲解…</p>';
+    main.innerHTML = `<p class="muted">${esc(T('loading_file'))}</p>`;
     let fdata;
     try {
       fdata = await api.file(path);
     } catch (err) {
-      main.innerHTML = `<div class="md"><h2>无法打开文件</h2><p class="muted">${esc(err.message)}</p><a class="btn" href="#/">返回首页</a></div>`;
+      main.innerHTML = `<div class="md"><h2>${esc(T('open_file_err'))}</h2><p class="muted">${esc(err.message)}</p><a class="btn" href="#/">${esc(T('back_home'))}</a></div>`;
       return;
     }
     S.file = fdata.path;
     S.fileMeta = fdata;
-    S.pageTitle = `源码：${fdata.path}`;
+    S.pageTitle = T('page_prefix_file', { path: fdata.path });
     S.expandedFolds.clear();
     S.srcLines = fdata.source.replace(/\r/g, '').split('\n');
     if (S.srcLines.length && S.srcLines[S.srcLines.length - 1] === '') S.srcLines.pop();
@@ -790,9 +801,9 @@ async function showFile(path, l1, l2) {
       if (!sg.note && shouldFoldGaps && spanLen > 16) {
         return `<div class="seg-fold" data-fold-start="${sg.start}" data-fold-end="${sg.end}">
           <div class="seg-fold-bar">
-            <span>⋯ 已折叠非当前切片代码 <b>L${sg.start}–L${sg.end}</b>（共 ${spanLen} 行）</span>
-            <button type="button" class="btn small" data-unfold="all">▾ 展开全部源码</button>
-            ${spanLen > 60 ? `<button type="button" class="btn small" data-unfold="context">▾ 展开前后 22 行上下文</button>` : ''}
+            <span>${T('fold_collapsed', { s: sg.start, e: sg.end, n: spanLen })}</span>
+            <button type="button" class="btn small" data-unfold="all">${esc(T('unfold_all'))}</button>
+            ${spanLen > 60 ? `<button type="button" class="btn small" data-unfold="context">${esc(T('unfold_ctx'))}</button>` : ''}
           </div>
         </div>`;
       }
@@ -800,27 +811,28 @@ async function showFile(path, l1, l2) {
       const note = sg.note
         ? `<div class="note-inner"><div class="note-title"><span>${inl(sg.title)}</span><span class="rng">${rng}</span>
              <span class="badge" data-badge="${sg.start}-${sg.end}"></span>
-             <button class="btn qbtn" data-ask="${sg.start}-${sg.end}">问这段</button></div>
+             <button class="btn qbtn" data-ask="${sg.start}-${sg.end}">${esc(T('ask_seg_btn'))}</button></div>
              <div class="md">${md(sg.body)}</div></div>`
-        : `<div class="note-inner">${A.blocks.length ? '（间隔代码 / 导入与辅助声明）' : '（当前文件未预置静态讲解卡片，可直接点击左侧任意行号或划选代码向导师提问）'}
-             <button class="btn qbtn" data-ask="${sg.start}-${sg.end}" style="margin-left:6px">问这段</button></div>`;
+        : `<div class="note-inner">${esc(A.blocks.length ? T('gap_code_lbl') : T('unannotated_file_lbl'))}
+             <button class="btn qbtn" data-ask="${sg.start}-${sg.end}" style="margin-left:6px">${esc(T('ask_seg_btn'))}</button></div>`;
       return `<div class="seg ${sg.note ? '' : 'gap'}" data-seg-start="${sg.start}" data-seg-end="${sg.end}"><div class="code">${renderCodeLinesHtml(sg.start, sg.end)}</div><div class="note">${note}</div></div>`;
     }).join('');
 
+    const noteFmt = fdata.note ? (window.Atlas?.isZh?.() ? `（${esc(fdata.note)}）` : ` (${esc(fdata.note)})`) : '';
     const sliceNotice = shouldFoldGaps
       ? `<div class="slice-banner">
-          <span class="v-badge purple">局部功能切片视图</span>
-          <span>本文件共 <b>${N}</b> 行，当前仅展开与本专题直接相关的 <b>${A.blocks.length}</b> 个核心代码段${fdata.note ? `（${esc(fdata.note)}）` : ''}；折叠区随时可一键展开原代码。</span>
-          <button type="button" class="btn small" id="expand-all-folds-btn" style="margin-left:auto">展开全文件源码</button>
+          <span class="v-badge purple">${esc(T('slice_banner_badge'))}</span>
+          <span>${T('slice_banner_body', { total: N, blocks: A.blocks.length, note: noteFmt })}</span>
+          <button type="button" class="btn small" id="expand-all-folds-btn" style="margin-left:auto">${esc(T('expand_file_btn'))}</button>
         </div>`
       : '';
 
     main.innerHTML = `
       <div class="file-head">
         <h1>${esc(A.title || S.file)}</h1>
-        ${!fdata.in_manifest ? `<span class="v-badge amber">仓库即时浏览</span>` : ''}
+        ${!fdata.in_manifest ? `<span class="v-badge amber">${esc(T('adhoc_badge'))}</span>` : ''}
       </div>
-      <div class="muted small"><code>${esc(S.file)}</code> · ${N} 行${ch ? ` · ${esc(ch.title)}` : ''} · ${A.blocks.length} 个精读块</div>
+      <div class="muted small">${T('file_stat_bar', { file: esc(S.file), lines: N, ch: ch ? ` · ${esc(ch.title)}` : '', blocks: A.blocks.length })}</div>
       ${sliceNotice}
       ${A.overview ? `<div class="overview md">${md(A.overview)}</div>` : ''}
       <div class="segs">${segHtml}</div>
@@ -861,8 +873,8 @@ function fileNav(path) {
   const prev = i > 0 ? all[i - 1] : null;
   const next = i >= 0 && i < all.length - 1 ? all[i + 1] : null;
   return `<div style="display:flex;justify-content:space-between;margin-top:24px">
-    ${prev ? `<a class="btn" href="#/file/${prev}">← ${esc(prev)}</a>` : `<a class="btn" href="#/">← 返回全景</a>`}
-    ${next ? `<a class="btn primary" href="#/file/${next}">${esc(next)} →</a>` : (i >= 0 ? '<a class="btn primary" href="#/">读完本组切片 · 回到全景</a>' : '')}</div>`;
+    ${prev ? `<a class="btn" href="#/file/${prev}">← ${esc(prev)}</a>` : `<a class="btn" href="#/">${esc(T('back_overview'))}</a>`}
+    ${next ? `<a class="btn primary" href="#/file/${next}">${esc(next)} →</a>` : (i >= 0 ? `<a class="btn primary" href="#/">${esc(T('finish_slice_nav'))}</a>` : '')}</div>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -891,14 +903,14 @@ async function openPeek(refStr, originVizEl = null) {
 
   drawer.hidden = false;
   locEl.textContent = `${p.path}${p.start ? ':' + p.start + (p.end && p.end !== p.start ? '-' + p.end : '') : ''}`;
-  codeEl.innerHTML = `<div style="padding:12px" class="muted small">读取源码片段…</div>`;
+  codeEl.innerHTML = `<div style="padding:12px" class="muted small">${esc(T('peek_loading'))}</div>`;
   noteEl.innerHTML = '';
 
   try {
     const sn = await api.snippet(p.path, p.start || 1, p.end || (p.start ? p.start + 18 : 25));
     currentPeek = { ...sn, originVizCap };
     const rngStr = `${sn.start}${sn.end !== sn.start ? '-' + sn.end : ''}`;
-    locEl.textContent = `${sn.path}:${rngStr} （全文件 ${sn.total_lines} 行）`;
+    locEl.textContent = T('peek_loc_total', { path: sn.path, rng: rngStr, total: sn.total_lines });
     jumpBtn.href = `#/file/${sn.path}:${rngStr}`;
     const hl = hlLines(sn.lines.join('\n'));
     codeEl.innerHTML = sn.lines
@@ -909,13 +921,13 @@ async function openPeek(refStr, originVizEl = null) {
       })
       .join('');
     if (sn.block) {
-      noteEl.innerHTML = `<div class="small muted" style="margin-bottom:4px">对应 L3 精读卡片（L${sn.block.start}-L${sn.block.end}）</div>
+      noteEl.innerHTML = `<div class="small muted" style="margin-bottom:4px">${esc(T('peek_l3_hdr', { s: sn.block.start, e: sn.block.end }))}</div>
         <h3 style="margin-top:0">${esc(sn.block.title)}</h3>${md(sn.block.body)}`;
     } else {
-      noteEl.innerHTML = `<div class="muted small">该区间暂无预置静态卡片，可点击上方「💬 问这段代码」直接向导师提问，或点击「进入逐行精读 ↗」查看完整上下文。</div>`;
+      noteEl.innerHTML = `<div class="muted small">${esc(T('peek_no_card'))}</div>`;
     }
   } catch (err) {
-    codeEl.innerHTML = `<div style="padding:12px;color:var(--red)">无法加载源码片段：${esc(err.message)}</div>`;
+    codeEl.innerHTML = `<div style="padding:12px;color:var(--red)">${esc(T('peek_err', { msg: err.message }))}</div>`;
   }
 }
 
@@ -940,7 +952,7 @@ document.addEventListener('mouseover', ev => {
       pop.innerHTML = `
         <div class="ref-pop-hdr">
           <b><code>${esc(sn.path)}:${sn.start}${sn.end !== sn.start ? '-' + sn.end : ''}</code></b>
-          <span class="muted">${sn.block ? esc(sn.block.title) : '点击打开速览抽屉'}</span>
+          <span class="muted">${sn.block ? esc(sn.block.title) : esc(T('pop_click_hint'))}</span>
         </div>
         <div class="ref-pop-code">${sn.lines.slice(0, 14).map((_, i) => {
           const ln = sn.pad_start + i;
@@ -974,7 +986,7 @@ $('#peek-ask-btn').onclick = () => {
   if (currentPeek.originVizCap) {
     const cap = currentPeek.originVizCap;
     S.vizCtx = {
-      label: `关联图表：${cap.title}${cap.activeSummary ? ' [' + cap.activeSummary + ']' : ''}`,
+      label: `${T('linked_viz_prefix')}${cap.title}${cap.activeSummary ? ' [' + cap.activeSummary + ']' : ''}`,
       text: cap.snapshotMarkdown,
       refs: cap.refs || [],
     };
@@ -1013,13 +1025,13 @@ function renderQuickFileList() {
   const box = $('#qf-list');
   if (!box) return;
   if (!qfItems.length) {
-    box.innerHTML = `<div class="outline-empty">没有匹配的仓库文件</div>`;
+    box.innerHTML = `<div class="outline-empty">${esc(T('qf_empty'))}</div>`;
     return;
   }
   box.innerHTML = qfItems
     .map((it, idx) => `<a class="qf-item ${idx === qfActiveIdx ? 'active' : ''}" href="#/file/${it.path}" data-qf-idx="${idx}">
       <span>${esc(it.path)}</span>
-      ${it.in_manifest ? `<span class="v-badge green" style="margin-left:auto">已收录精读</span>` : `<span class="v-badge gray" style="margin-left:auto">即时查阅</span>`}
+      ${it.in_manifest ? `<span class="v-badge green" style="margin-left:auto">${esc(T('qf_in_manifest'))}</span>` : `<span class="v-badge gray" style="margin-left:auto">${esc(T('qf_adhoc'))}</span>`}
     </a>`)
     .join('');
 }
@@ -1059,7 +1071,7 @@ function setSel(a, b, showBtn = true, near = null) {
   $$('.ln.sel').forEach(x => x.classList.remove('sel'));
   for (let k = s; k <= e; k++) $('#L' + k)?.classList.add('sel');
   renderContext();
-  if (showBtn && near) showFloat(near, '💬 问这几行', 'new');
+  if (showBtn && near) showFloat(near, T('float_ask_lines'), 'new');
 }
 function clearSel() {
   S.sel = null; S.anchor = null; S.quote = null; S.vizCtx = null;
@@ -1077,10 +1089,10 @@ const selCode = () => {
   return S.sel.file === S.file ? S.srcLines.slice(S.sel.start - 1, S.sel.end).join('\n') : '';
 };
 
-function showFloat(el, label = '💬 问这几行', action = 'new') {
+function showFloat(el, label = null, action = 'new') {
   const r = el.getBoundingClientRect();
   S.floatAction = action;
-  $('#float-ask-go').textContent = label;
+  $('#float-ask-go').textContent = label || T('float_ask_lines');
   const b = $('#float-ask');
   b.style.display = 'inline-flex';
   b.style.top = Math.max(56, r.top - 4) + 'px';
@@ -1113,7 +1125,7 @@ document.addEventListener('click', ev => {
   if (refChip && !ev.target.closest('#peek-drawer')) {
     const parsed = window.Atlas.parseRef(refChip.dataset.ref);
     if (parsed) {
-      if (ev.metaKey || ev.ctrlKey) return; // allow native hash jump
+      if (ev.metaKey || ev.ctrlKey) return;
       if (S.pageKind === 'file' && S.file && (S.file === parsed.path || S.file.endsWith('/' + parsed.path))) {
         ev.preventDefault();
         if (parsed.start) {
@@ -1163,7 +1175,7 @@ document.addEventListener('click', ev => {
     const [a, b] = qb.dataset.ask.split('-').map(Number);
     S.quote = null; S.vizCtx = null; S.anchor = a; setSel(a, b, false);
     const nb = findNoteBody(a, b);
-    if (nb) S.quote = { text: '', label: '讲解卡片', noteBody: nb };
+    if (nb) S.quote = { text: '', label: T('quote_lbl_card'), noteBody: nb };
     startNewThread(false); openAsk(true); return;
   }
   const bd = ev.target.closest('[data-badge]');
@@ -1201,8 +1213,8 @@ document.addEventListener('mouseup', ev => {
     const seg = noteEl.closest('.seg');
     const a = seg ? +seg.dataset.segStart : null, b = seg ? +seg.dataset.segEnd : null;
     if (a && b) setSel(a, b, false);
-    S.quote = { text: text.slice(0, 1500), label: '讲解原文', noteBody: (a && b) ? findNoteBody(a, b) : '' };
-    renderContext(); showFloatAtRect(rect, '📖 问这句讲解', 'new'); return;
+    S.quote = { text: text.slice(0, 1500), label: T('quote_lbl_note'), noteBody: (a && b) ? findNoteBody(a, b) : '' };
+    renderContext(); showFloatAtRect(rect, T('float_ask_note'), 'new'); return;
   }
   const selVizEl = ev.target.closest('.ca-stepper, .viz-card');
   if (selVizEl && window.Atlas?.captureVizContext) {
@@ -1218,20 +1230,20 @@ document.addEventListener('mouseup', ev => {
     S.sel = pRef ? { file: pRef.path, start: pRef.start || 1, end: pRef.end || pRef.start || 1, codeOverride: '' } : null;
     $$('.ln.sel').forEach(x => x.classList.remove('sel'));
     const ctxText = S.pageKind === 'wiki' ? S.wikiMd.slice(0, 2600) : (S.overview || S.manifest?.overview_md?.slice(0, 2200) || '');
-    S.quote = { text: text.slice(0, 1500), label: '图内划选内容', noteBody: ctxText };
+    S.quote = { text: text.slice(0, 1500), label: T('quote_lbl_viz'), noteBody: ctxText };
     renderContext();
-    showFloatAtRect(rect, '💬 结合此图提问', 'new');
+    showFloatAtRect(rect, T('float_ask_viz'), 'new');
     return;
   }
   if (ev.target.closest('.overview') || ev.target.closest('.wiki-wrap')) {
     S.sel = null; S.vizCtx = null; $$('.ln.sel').forEach(x => x.classList.remove('sel'));
     const ctxText = S.pageKind === 'wiki' ? S.wikiMd.slice(0, 3200) : (S.overview || S.manifest?.overview_md?.slice(0, 2800) || '');
-    S.quote = { text: text.slice(0, 1500), label: S.pageKind === 'wiki' ? '专题讲解' : '导读原文', noteBody: ctxText };
-    renderContext(); showFloatAtRect(rect, '📖 问这段讲解', 'new'); return;
+    S.quote = { text: text.slice(0, 1500), label: S.pageKind === 'wiki' ? T('quote_lbl_wiki') : T('quote_lbl_overview'), noteBody: ctxText };
+    renderContext(); showFloatAtRect(rect, T('float_ask_doc'), 'new'); return;
   }
   if (ev.target.closest('#ask-thread .turn-a') && getActiveThread()) {
-    S.quote = { text: text.slice(0, 1500), label: '导师回答摘录', noteBody: '', followupOnly: true };
-    renderContext(); showFloatAtRect(rect, '↩ 追问这句', 'followup');
+    S.quote = { text: text.slice(0, 1500), label: T('quote_lbl_answer'), noteBody: '', followupOnly: true };
+    renderContext(); showFloatAtRect(rect, T('float_followup'), 'followup');
   }
 });
 
@@ -1305,7 +1317,7 @@ window._atlasBridge = {
   askFromViz(opts) {
     S.quote = null;
     S.vizCtx = {
-      label: opts.label || '图表/状态机',
+      label: opts.label || T('viz_default_title'),
       text: opts.vizContext || '',
       refs: opts.refs || [],
     };
@@ -1347,7 +1359,7 @@ function getThreads(records = S.history) {
   return [...map.values()];
 }
 const getActiveThread = () => S.activeThreadId ? (getThreads().find(t => t.id === S.activeThreadId) || null) : null;
-const fmtLoc = (f, s, e, fallback = '全局') => !f ? fallback : (s ? `${f}:${s}${e && e !== s ? '-' + e : ''}` : f);
+const fmtLoc = (f, s, e, fallback = null) => !f ? (fallback ?? T('loc_global')) : (s ? `${f}:${s}${e && e !== s ? '-' + e : ''}` : f);
 
 function startNewThread(focus = false) {
   if (S.activeThreadId) S.prevThreadId = S.activeThreadId;
@@ -1375,15 +1387,15 @@ function renderContext() {
   const qText = S.quote?.text || '', qShort = qText.length > 90 ? qText.slice(0, 90) + '…' : qText;
   if (th) {
     const n = th.turns.length;
-    if (badge) { badge.textContent = `追问中 · ${n} 轮`; badge.classList.add('followup'); }
-    if (sendBtn && !S.busy) sendBtn.textContent = '↩ 继续追问';
-    if (inp) inp.placeholder = '针对上方回答继续追问…（⌘/Ctrl+Enter 发送）';
+    if (badge) { badge.textContent = T('badge_followup', { n }); badge.classList.add('followup'); }
+    if (sendBtn && !S.busy) sendBtn.textContent = T('send_followup');
+    if (inp) inp.placeholder = T('inp_ph_followup');
     comp?.classList.add('followup');
-    if (barLbl) barLbl.textContent = `↩ 点击此处继续追问当前话题（已聊 ${n} 轮）…`;
+    if (barLbl) barLbl.textContent = T('comp_expand_followup', { n });
     let html = '';
-    if (qText) html += `<div>📖 追问引用：<span class="muted">“${esc(qShort)}”</span> <a href="#" id="ctx-clear-quote" class="small">清除</a></div>`;
-    if (S.vizCtx) html += `<div>◈ 附带状态机快照：<b>${esc(S.vizCtx.label)}</b> <a href="#" id="ctx-clear-viz" class="small">清除</a></div>`;
-    if (!qText && !S.vizCtx) html += `↩ 追问 <b>${esc(fmtLoc(th.file, th.start, th.end, th.pageTitle || '当前话题'))}</b>（<code>${esc(String(th.cid || '').slice(0, 8))}</code>）`;
+    if (qText) html += `<div>${esc(T('ctx_followup_quote'))} <span class="muted">“${esc(qShort)}”</span> <a href="#" id="ctx-clear-quote" class="small">${esc(T('clear_lbl'))}</a></div>`;
+    if (S.vizCtx) html += `<div>${esc(T('ctx_followup_viz'))} <b>${esc(S.vizCtx.label)}</b> <a href="#" id="ctx-clear-viz" class="small">${esc(T('clear_lbl'))}</a></div>`;
+    if (!qText && !S.vizCtx) html += `${esc(T('ctx_followup_on'))} <b>${esc(fmtLoc(th.file, th.start, th.end, th.pageTitle || T('loc_cur_topic')))}</b> (<code>${esc(String(th.cid || '').slice(0, 8))}</code>)`;
     c.innerHTML = html;
     if ($('#ctx-clear-quote')) $('#ctx-clear-quote').onclick = e => { e.preventDefault(); S.quote = null; renderContext(); };
     if ($('#ctx-clear-viz')) $('#ctx-clear-viz').onclick = e => { e.preventDefault(); S.vizCtx = null; renderContext(); };
@@ -1391,31 +1403,31 @@ function renderContext() {
   }
   if (badge) {
     if (S.sessionMode === 'continuous') {
-      badge.textContent = S.continuousCid ? `🔗 连续 #${S.continuousCid.slice(0, 6)}` : '🔗 连续 · 首问';
+      badge.textContent = S.continuousCid ? T('badge_cont_id', { id: S.continuousCid.slice(0, 6) }) : T('badge_cont_first');
       badge.classList.add('followup');
     } else {
-      badge.textContent = '⚡ 全新会话';
+      badge.textContent = T('badge_isolated');
       badge.classList.remove('followup');
     }
   }
-  if (sendBtn && !S.busy) sendBtn.textContent = BUNDLE ? '静态离线模式' : '发起提问';
+  if (sendBtn && !S.busy) sendBtn.textContent = BUNDLE ? T('send_offline') : T('send_ask');
   if (BUNDLE && sendBtn) sendBtn.disabled = true;
-  if (inp) inp.placeholder = BUNDLE ? '静态离线包不支持实时调用本地 agy CLI（请用 code-atlas serve 启动）' : '输入问题（自动附源码/专题/状态机上下文；⌘/Ctrl+Enter 发送）';
+  if (inp) inp.placeholder = BUNDLE ? T('inp_ph_offline') : T('inp_ph_ask');
   comp?.classList.remove('followup');
-  if (barLbl) barLbl.textContent = '✏️ 点击此处展开输入框提问…';
-  const backLink = S.prevThreadId && getThreads().some(t => t.id === S.prevThreadId) ? ` · <a href="#" id="ctx-back-prev" class="small">↩ 回上一话题</a>` : '';
+  if (barLbl) barLbl.textContent = T('comp_expand_bar');
+  const backLink = S.prevThreadId && getThreads().some(t => t.id === S.prevThreadId) ? ` · <a href="#" id="ctx-back-prev" class="small">${esc(T('back_prev_thread'))}</a>` : '';
 
   if (S.vizCtx) {
     const nRefs = S.vizCtx.refs?.length || (S.sel ? 1 : 0);
-    const refTag = nRefs ? ` <span class="muted">· 附带实时视图与 ${nRefs} 处源码</span>` : ' <span class="muted">· 附带实时视图快照</span>';
+    const refTag = nRefs ? ` <span class="muted">${esc(T('ctx_viz_refs', { n: nRefs }))}</span>` : ` <span class="muted">${esc(T('ctx_viz_only'))}</span>`;
     const mergeLink = S.prevThreadId && getThreads().some(t => t.id === S.prevThreadId)
-      ? ` · <a href="#" id="ctx-merge-prev" class="small" title="把当前新切换的图表/步骤快照带入上一个话题继续追问">↩ 并入上一话题追问</a>`
+      ? ` · <a href="#" id="ctx-merge-prev" class="small" title="${esc(T('merge_prev_tip'))}">${esc(T('merge_prev_thread'))}</a>`
       : backLink;
-    const qNote = qText ? `<div class="muted" style="margin-top:2px;white-space:pre-wrap">划选：“${esc(qText.length > 160 ? qText.slice(0, 160) + '…' : qText)}”</div>` : '';
+    const qNote = qText ? `<div class="muted" style="margin-top:2px;white-space:pre-wrap">${esc(T('ctx_selected_prefix'))}“${esc(qText.length > 160 ? qText.slice(0, 160) + '…' : qText)}”</div>` : '';
     const previewPre = S.vizCtx.text
-      ? `<details><summary class="small">预览传给 AI 的图表上下文</summary><pre>${esc(S.vizCtx.text.length > 2400 ? S.vizCtx.text.slice(0, 2400) + '\n…' : S.vizCtx.text)}</pre></details>`
+      ? `<details><summary class="small">${esc(T('ctx_preview_viz'))}</summary><pre>${esc(S.vizCtx.text.length > 2400 ? S.vizCtx.text.slice(0, 2400) + '\n…' : S.vizCtx.text)}</pre></details>`
       : '';
-    c.innerHTML = `◈ <b>${esc(S.vizCtx.label)}</b>${refTag} <a href="#" id="ctx-clear" class="small">清除</a>${mergeLink}${qNote}${previewPre}`;
+    c.innerHTML = `◈ <b>${esc(S.vizCtx.label)}</b>${refTag} <a href="#" id="ctx-clear" class="small">${esc(T('clear_lbl'))}</a>${mergeLink}${qNote}${previewPre}`;
     $('#ctx-clear').onclick = e => { e.preventDefault(); clearSel(); };
     if ($('#ctx-merge-prev')) {
       $('#ctx-merge-prev').onclick = e => {
@@ -1428,14 +1440,14 @@ function renderContext() {
     }
   } else if (qText) {
     const locTag = S.sel ? ` · <b style="color:var(--accent2)">${esc(fmtLoc(S.sel.file, S.sel.start, S.sel.end))}</b>` : ` · <b>${esc(S.pageTitle)}</b>`;
-    c.innerHTML = `📖 <b>${esc(S.quote.label || '讲解摘录')}</b>${locTag} <a href="#" id="ctx-clear" class="small">清除</a>${backLink}<div class="muted" style="margin-top:2px;white-space:pre-wrap">“${esc(qText.length > 220 ? qText.slice(0, 220) + '…' : qText)}”</div>`;
+    c.innerHTML = `📖 <b>${esc(S.quote.label || T('quote_lbl_default'))}</b>${locTag} <a href="#" id="ctx-clear" class="small">${esc(T('clear_lbl'))}</a>${backLink}<div class="muted" style="margin-top:2px;white-space:pre-wrap">“${esc(qText.length > 220 ? qText.slice(0, 220) + '…' : qText)}”</div>`;
     $('#ctx-clear').onclick = e => { e.preventDefault(); clearSel(); };
   } else if (S.sel) {
     const code = selCode(), loc = fmtLoc(S.sel.file, S.sel.start, S.sel.end), nLines = S.sel.end - S.sel.start + 1;
-    c.innerHTML = `<b style="color:var(--accent2)">${esc(loc)}</b> <span class="muted">(${nLines}行)</span> <a href="#" id="ctx-clear" class="small">清除</a>${backLink}${code ? `<details><summary class="small">预览代码</summary><pre>${esc(code.length > 1000 ? code.slice(0, 1000) + '\n…' : code)}</pre></details>` : ''}`;
+    c.innerHTML = `<b style="color:var(--accent2)">${esc(loc)}</b> <span class="muted">${esc(T('ctx_lines_n', { n: nLines }))}</span> <a href="#" id="ctx-clear" class="small">${esc(T('clear_lbl'))}</a>${backLink}${code ? `<details><summary class="small">${esc(T('ctx_preview_code'))}</summary><pre>${esc(code.length > 1000 ? code.slice(0, 1000) + '\n…' : code)}</pre></details>` : ''}`;
     $('#ctx-clear').onclick = e => { e.preventDefault(); clearSel(); };
   } else {
-    c.innerHTML = `当前 <b>${esc(S.pageTitle || '架构全景')}</b>（点行号问代码、点状态机「问这一步」或划选讲解提问）${backLink}`;
+    c.innerHTML = `${T('ctx_default', { page: esc(S.pageTitle || T('crumb_home')), askStep: esc(T('step_ask')) })}${backLink}`;
   }
   if ($('#ctx-back-prev')) $('#ctx-back-prev').onclick = e => { e.preventDefault(); selectThread(S.prevThreadId, true); };
 }
@@ -1444,11 +1456,11 @@ function turnHtml(r, idx) {
   const loc = fmtLoc(r.file, r.start, r.end, r.page_title || '');
   const href = r.file ? `#/file/${r.file}${r.start ? ':' + r.start + (r.end && r.end !== r.start ? '-' + r.end : '') : ''}` : '#/';
   const mTag = r.model_label || r.model ? ` · <b>${esc(r.model_label || r.model)}</b>` : '';
-  const qQuote = r.quote ? `<div class="turn-quote">📖 ${esc(r.quote_label || '讲解摘录')}：“${esc(r.quote.length > 220 ? r.quote.slice(0, 220) + '…' : r.quote)}”</div>` : '';
+  const qQuote = r.quote ? `<div class="turn-quote">📖 ${esc(r.quote_label || T('quote_lbl_default'))}: “${esc(r.quote.length > 220 ? r.quote.slice(0, 220) + '…' : r.quote)}”</div>` : '';
   return `<div class="turn">
     <div class="turn-q"><span class="tnum">Q${idx + 1}</span>${r.file ? `<a class="loc code-ref" data-ref="${esc(loc)}" href="${href}">${esc(loc)}</a>` : (loc ? `<span class="loc">${esc(loc)}</span>` : '')}<span>${esc(r.question)}</span>${qQuote}</div>
     <div class="turn-a"><div class="md">${md(r.answer)}</div>
-      <div class="turn-meta"><span>${esc(r.ts)} · ${r.seconds ?? '?'}s${mTag} · 会话 ${esc(String(r.conversation_id || '').slice(0, 8))}</span></div></div></div>`;
+      <div class="turn-meta"><span>${esc(r.ts)} · ${r.seconds ?? '?'}s${mTag} · ${esc(T('turn_session_lbl'))} ${esc(String(r.conversation_id || '').slice(0, 8))}</span></div></div></div>`;
 }
 
 function renderThread(scrollBottom = false) {
@@ -1457,11 +1469,11 @@ function renderThread(scrollBottom = false) {
   let h = turns.map((r, i) => turnHtml(r, i)).join('');
   if (S.streaming && (!S.activeThreadId || S.streaming.threadId === S.activeThreadId)) {
     const st = S.streaming;
-    const stQuote = st.quote ? `<div class="turn-quote">📖 ${esc(st.quoteLabel || '讲解摘录')}：“${esc(st.quote.length > 220 ? st.quote.slice(0, 220) + '…' : st.quote)}”</div>` : '';
+    const stQuote = st.quote ? `<div class="turn-quote">📖 ${esc(st.quoteLabel || T('quote_lbl_default'))}: “${esc(st.quote.length > 220 ? st.quote.slice(0, 220) + '…' : st.quote)}”</div>` : '';
     h += `<div class="turn"><div class="turn-q"><span class="tnum">Q${turns.length + 1}</span>${st.loc ? `<span class="loc">${esc(st.loc)}</span>` : ''}<span>${esc(st.question)}</span>${stQuote}</div>
-      <div class="turn-a"><div class="md ${st.done ? '' : 'cursor'}">${md(st.text) || '<span class="muted">导师正在结合源码与状态上下文思考…</span>'}</div></div></div>`;
+      <div class="turn-a"><div class="md ${st.done ? '' : 'cursor'}">${md(st.text) || `<span class="muted">${esc(T('streaming_placeholder'))}</span>`}</div></div></div>`;
   }
-  box.innerHTML = h || `<div class="thread-empty">💡 支持四处直接提问：<br>1. <b>问代码</b>：点左侧行号或划选代码；<br>2. <b>问状态机</b>：在任意推演器点 <code>💬 问这一步</code>；<br>3. <b>问专题/讲解</b>：划选任意说明文字；<br>4. <b>追问回答</b>：在回答中划选文字点 <code>↩ 追问这句</code>。</div>`;
+  box.innerHTML = h || `<div class="thread-empty">${T('thread_empty_html')}</div>`;
   if (h && scrollBottom) box.scrollTop = box.scrollHeight;
 }
 
@@ -1510,7 +1522,11 @@ async function sendAsk() {
   renderThread(true); renderContext();
   const t0 = Date.now();
   let autoScrolledStart = false;
-  const timer = setInterval(() => { if (S.streaming && !S.streaming.text) setStatus(`${isFollowup ? '追问思考中' : '思考中'}… ${Math.round((Date.now() - t0) / 1000)}s`); }, 1000);
+  const timer = setInterval(() => {
+    if (S.streaming && !S.streaming.text) {
+      setStatus(T(isFollowup ? 'thinking_followup' : 'thinking_new', { s: Math.round((Date.now() - t0) / 1000) }));
+    }
+  }, 1000);
   try {
     const resp = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status + ' ' + (await resp.text()));
@@ -1531,22 +1547,22 @@ async function sendAsk() {
         let d = {}; try { d = JSON.parse(data); } catch {}
         if (ev === 'delta') {
           if (S.streaming) S.streaming.text += d.text;
-          setStatus(`回答中… ${Math.round((Date.now() - t0) / 1000)}s`);
+          setStatus(T('answering_status', { s: Math.round((Date.now() - t0) / 1000) }));
           if (!liveRaf) liveRaf = requestAnimationFrame(() => { liveRaf = 0; renderThread(!autoScrolledStart); autoScrolledStart = true; });
         } else if (ev === 'status' || ev === 'log') setStatus(d.text);
         else if (ev === 'done') {
           if (S.streaming) { if (d.answer && !S.streaming.text) S.streaming.text = d.answer; S.streaming.done = true; }
           if (d.thread_id) S.activeThreadId = d.thread_id;
           if (d.continuous_cid) { S.continuousCid = d.continuous_cid; updateSessionUI(); }
-          setStatus(`完成 ${d.seconds}s${d.model_label || d.model ? ' · ' + (d.model_label || d.model) : ''}`);
+          setStatus(T('done_status', { s: d.seconds, m: d.model_label || d.model ? ' · ' + (d.model_label || d.model) : '' }));
         } else if (ev === 'error') {
-          setStatus(`<span style="color:var(--red)">出错：${esc(d.text)}</span>`, true);
+          setStatus(`<span style="color:var(--red)">${esc(T('err_prefix', { msg: d.text }))}</span>`, true);
           S.quote = sentQuote; S.vizCtx = sentViz; setComposerCollapsed(false, true); $('#ask-input').value = q;
         }
       }
     }
   } catch (e) {
-    setStatus(`<span style="color:var(--red)">请求失败：${esc(e.message)}</span>`, true);
+    setStatus(`<span style="color:var(--red)">${esc(T('req_fail', { msg: e.message }))}</span>`, true);
     S.quote = sentQuote; S.vizCtx = sentViz; setComposerCollapsed(false, true); $('#ask-input').value = q;
   } finally {
     clearInterval(timer); S.busy = false; S.streaming = null; $('#ask-send').disabled = false;
@@ -1562,11 +1578,11 @@ function renderHistoryList() {
     ? ths.map(th => {
         const last = th.turns[th.turns.length - 1], mTag = last?.model_label || last?.model ? ` · ${last.model_label || last.model}` : '';
         return `<div class="th-item ${th.id === S.activeThreadId ? 'active' : ''}" data-tid="${esc(th.id)}">
-          <div class="th-top"><span class="loc">${esc(fmtLoc(th.file, th.start, th.end, th.pageTitle || '专题'))}</span>
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(th.title)}</span><span class="cnt">${th.turns.length} 轮</span></div>
-          <div class="th-sub">${esc(th.lastTs)}${esc(mTag)} · 点击展开阅读 / 追问</div></div>`;
+          <div class="th-top"><span class="loc">${esc(fmtLoc(th.file, th.start, th.end, th.pageTitle || T('loc_wiki_fallback')))}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(th.title)}</span><span class="cnt">${esc(T('turns_cnt', { n: th.turns.length }))}</span></div>
+          <div class="th-sub">${esc(th.lastTs)}${esc(mTag)} · ${esc(T('hist_click_sub'))}</div></div>`;
       }).join('')
-    : `<div class="muted small">当前上下文暂无记录${allThreads.length ? `（全站共 ${allThreads.length} 条，勾选「全部页面」查看）` : ''}。</div>`;
+    : `<div class="muted small">${esc(T('hist_empty', { extra: allThreads.length ? T('hist_empty_extra', { n: allThreads.length }) : '' }))}</div>`;
 }
 async function refreshHistory() {
   try { S.history = await api.history(); } catch { S.history = []; }
@@ -1581,16 +1597,16 @@ function updateBadges() {
   });
 }
 function showAllHistory() {
-  $('#crumb').textContent = '全部问答';
+  $('#crumb').textContent = T('all_hist_crumb');
   api.history().then(list => {
     S.history = list;
     const ths = getThreads(list).reverse();
-    $('#main').innerHTML = `<div class="wiki-wrap md"><h1>全部问答话题（${ths.length} 个话题，共 ${list.length} 轮）</h1></div>` +
+    $('#main').innerHTML = `<div class="wiki-wrap md"><h1>${esc(T('all_hist_hdr', { t: ths.length, n: list.length }))}</h1></div>` +
       (ths.length ? ths.map(th => `<div class="qa open" style="margin-bottom:16px;max-width:1100px">
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="color:var(--accent2)">${esc(fmtLoc(th.file, th.start, th.end, th.pageTitle || '专题'))}</b>
-          <span class="muted small">共 ${th.turns.length} 轮 · 会话 ${esc(String(th.cid || '').slice(0, 8))}</span>
-          <button class="btn small" data-open-tid="${esc(th.id)}" style="margin-left:auto">↩ 在侧栏继续追问</button></div>
-        ${th.turns.map((r, i) => turnHtml(r, i)).join('')}</div>`).join('') : '<p class="muted">还没有问答记录。</p>');
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="color:var(--accent2)">${esc(fmtLoc(th.file, th.start, th.end, th.pageTitle || T('loc_wiki_fallback')))}</b>
+          <span class="muted small">${esc(T('all_hist_meta', { n: th.turns.length, cid: String(th.cid || '').slice(0, 8) }))}</span>
+          <button class="btn small" data-open-tid="${esc(th.id)}" style="margin-left:auto">${esc(T('all_hist_continue'))}</button></div>
+        ${th.turns.map((r, i) => turnHtml(r, i)).join('')}</div>`).join('') : `<p class="muted">${esc(T('all_hist_none'))}</p>`);
     $$('[data-open-tid]').forEach(btn => btn.onclick = () => { selectThread(btn.dataset.openTid, true); openAsk(true); });
   });
 }
@@ -1660,7 +1676,7 @@ function applyTheme(t) {
   const th = t === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', th);
   try { localStorage.setItem('ca_theme', th); } catch {}
-  if ($('#theme-toggle')) $('#theme-toggle').textContent = th === 'dark' ? '☀️ 亮色' : '🌙 暗色';
+  if ($('#theme-toggle')) $('#theme-toggle').textContent = th === 'dark' ? T('theme_light') : T('theme_dark');
 }
 applyTheme(localStorage.getItem('ca_theme') || localStorage.getItem('ct_theme') || 'light');
 $('#theme-toggle').onclick = () => applyTheme((document.documentElement.getAttribute('data-theme') || 'light') === 'dark' ? 'light' : 'dark');
@@ -1671,12 +1687,57 @@ async function refreshModels(force = false) {
   try {
     const d = await fetch('/api/models' + (force ? '?refresh=1' : '')).then(r => r.json());
     const saved = localStorage.getItem('ca_model') || '';
-    const cliSuffix = d.cli_default_label || d.cli_default ? `（当前：${d.cli_default_label || d.cli_default}）` : '';
-    sel.innerHTML = `<option value="">跟随 CLI${esc(cliSuffix)}</option>` + (d.models || []).map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+    const cliSuffix = d.cli_default_label || d.cli_default ? T('opt_cur_cli', { m: d.cli_default_label || d.cli_default }) : '';
+    sel.innerHTML = `<option value="">${esc(T('opt_follow_cli') + cliSuffix)}</option>` + (d.models || []).map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
     if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
   } catch {}
 }
 $('#ask-model').onchange = () => { try { localStorage.setItem('ca_model', $('#ask-model').value); } catch {} };
+
+function applyStaticDomLabels() {
+  const setTxt = (id, key) => { const el = $(id); if (el) el.textContent = T(key); };
+  const setTip = (id, key) => { const el = $(id); if (el) el.title = T(key); };
+  setTxt('#toggle-nav', 'toggle_nav');
+  setTip('#toggle-nav', 'toggle_nav_tip');
+  setTxt('#qf-btn-lbl', 'quick_open_label');
+  setTip('#open-quickfile', 'quick_open_tip');
+  setTxt('#sess-mode-isolated', 'sess_isolated');
+  setTip('#sess-mode-isolated', 'sess_isolated_tip');
+  setTxt('#sess-cont-lbl', 'sess_cont_label');
+  setTip('#sess-mode-cont', 'sess_cont_tip');
+  setTxt('#sess-reset-cont', 'sess_reset');
+  setTip('#sess-reset-cont', 'sess_reset_tip');
+  setTip('#theme-toggle', 'theme_tip');
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+  setTxt('#toggle-ask', 'tutor_btn');
+  setTxt('#slice-lens-lbl', 'slice_lens');
+  setTxt('#explorer-hdr-lbl', 'explorer_hdr');
+  if ($('#outline-filter')) $('#outline-filter').placeholder = T('outline_filter_ph');
+  setTxt('#peek-badge-lbl', 'peek_badge');
+  setTxt('#peek-ask-btn', 'peek_ask_btn');
+  setTxt('#peek-jump-btn', 'peek_jump_btn');
+  if ($('#qf-input')) $('#qf-input').placeholder = T('qf_placeholder');
+  setTxt('#ask-head-title', 'ask_title');
+  setTxt('#hist-btn-lbl', 'hist_btn_label');
+  setTip('#toggle-hist-btn', 'hist_btn_tip');
+  setTxt('#new-thread-btn', 'new_q_btn');
+  setTip('#new-thread-btn', 'new_q_tip');
+  setTip('#close-ask', 'close_tip');
+  setTxt('#hist-hdr-lbl', 'hist_hdr');
+  setTxt('#hist-sub-lbl', 'hist_sub');
+  setTxt('#hist-all-lbl', 'hist_all_pages');
+  setTxt('#expand-comp-btn', 'expand_btn');
+  setTxt('#toggle-opts-btn', 'opts_btn');
+  setTip('#toggle-opts-btn', 'opts_tip');
+  setTxt('#collapse-comp-btn', 'collapse_btn');
+  setTip('#collapse-comp-btn', 'collapse_tip');
+  setTxt('#opt-model-lbl', 'opt_model');
+  setTxt('#opt-effort-lbl', 'opt_effort');
+  setTxt('#opt-effort-def', 'opt_effort_def');
+  setTxt('#opt-withcode-lbl', 'opt_withcode');
+  setTxt('#float-ask-go', 'float_ask_lines');
+  setTip('#float-ask-cancel', 'float_cancel_tip');
+}
 
 function updateSessionUI() {
   const isoBtn = $('#sess-mode-isolated');
@@ -1685,7 +1746,7 @@ function updateSessionUI() {
   const rstBtn = $('#sess-reset-cont');
   if (!isoBtn || !contBtn) return;
   if (BUNDLE) {
-    isoBtn.textContent = '静态离线包';
+    isoBtn.textContent = T('static_bundle');
     contBtn.hidden = true;
     if (rstBtn) rstBtn.hidden = true;
     return;
@@ -1693,7 +1754,7 @@ function updateSessionUI() {
   const isCont = S.sessionMode === 'continuous';
   isoBtn.classList.toggle('active', !isCont);
   contBtn.classList.toggle('active', isCont);
-  if (cidSpan) cidSpan.textContent = isCont ? (S.continuousCid ? '#' + S.continuousCid.slice(0, 6) : '(待建)') : '';
+  if (cidSpan) cidSpan.textContent = isCont ? (S.continuousCid ? '#' + S.continuousCid.slice(0, 6) : T('sess_cont_pending')) : '';
   if (rstBtn) rstBtn.hidden = !isCont;
   renderContext();
 }
@@ -1714,7 +1775,7 @@ $('#sess-mode-isolated')?.addEventListener('click', async () => {
     body: JSON.stringify({ action: 'set_mode', mode: 'per_question' }),
   }).then(x => x.json());
   applySessionPayload(r);
-  setStatus('已切回「⚡ 按题全新 Session」：每次新问题将启动独立干净会话');
+  setStatus(T('status_switched_iso'));
 });
 
 $('#sess-mode-cont')?.addEventListener('click', async () => {
@@ -1725,7 +1786,7 @@ $('#sess-mode-cont')?.addEventListener('click', async () => {
     body: JSON.stringify({ action: 'set_mode', mode: 'continuous' }),
   }).then(x => x.json());
   applySessionPayload(r);
-  setStatus(r.continuous_cid ? `已切到「🔗 连续研读 Session #${r.continuous_cid.slice(0, 6)}」` : '已切到「🔗 连续研读模式」：下一问起将跨页面保留上下文');
+  setStatus(r.continuous_cid ? T('status_switched_cont_id', { id: r.continuous_cid.slice(0, 6) }) : T('status_switched_cont_new'));
 });
 
 $('#sess-reset-cont')?.addEventListener('click', async () => {
@@ -1737,7 +1798,7 @@ $('#sess-reset-cont')?.addEventListener('click', async () => {
   }).then(x => x.json());
   applySessionPayload(r);
   startNewThread(true);
-  setStatus('已清空旧的连续会话记忆，下一问将开启一个全新的连续研读 Session');
+  setStatus(T('status_reset_cont'));
 });
 $('#toggle-ask').onclick = () => document.body.classList.contains('ask-open') ? closeAsk() : openAsk(false);
 $('#close-ask').onclick = closeAsk;
@@ -1747,13 +1808,15 @@ $('#hist-all').onchange = renderHistoryList;
 
 (async function init() {
   S.manifest = await api.manifest();
-  document.title = S.manifest.title || 'Code Atlas';
+  if (window.Atlas?.setLocale) window.Atlas.setLocale(S.manifest.lang || 'zh', S.manifest.ui || null);
+  applyStaticDomLabels();
+  document.title = S.manifest.title || T('site_default_title');
   $('#brand-main').textContent = S.manifest.brand_main || S.manifest.repo_name || 'Code';
   $('#brand-sub').textContent = S.manifest.brand_sub || 'Atlas';
   const mp = $('#mode-pill');
   if (mp) {
     mp.hidden = false;
-    mp.textContent = S.manifest.mode === 'sliced' ? '局部切片精读' : '全仓全景精读';
+    mp.textContent = S.manifest.mode === 'sliced' ? T('mode_sliced') : T('mode_full');
   }
   S.siteKey = 'ca_' + (S.manifest.repo_name || 'site').replace(/\W+/g, '_');
   S.allowed = new Set((S.manifest.chapters || []).flatMap(c => c.files.map(f => f.path)));

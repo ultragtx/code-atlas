@@ -35,12 +35,18 @@ def cmd_init(args: argparse.Namespace) -> int:
     for sub in ("wiki", "visuals", "annotations", "data"):
         (out_dir / sub).mkdir(parents=True, exist_ok=True)
 
+    lang = (args.lang or "zh").strip() or "zh"
+    zh = lang.lower().startswith("zh")
     brand = args.brand.strip() or repo.name
+    brand_sub = args.brand_sub.strip() or ("Atlas 精读" if zh else "Code Atlas")
     mode = args.mode
     slice_id = args.slice_id.strip() if args.slice_id else ""
-    title = args.title.strip() or (
-        f"{brand} · {args.slice_title or slice_id} 专题精读" if slice_id else f"{brand} 架构图解与逐行精读"
-    )
+    if args.title.strip():
+        title = args.title.strip()
+    elif zh:
+        title = f"{brand} · {args.slice_title or slice_id} 专题精读" if slice_id else f"{brand} 架构图解与逐行精读"
+    else:
+        title = f"{brand} · {args.slice_title or slice_id} Deep Dive" if slice_id else f"{brand} Architecture & Code Walkthrough"
 
     site_json = out_dir / "site.json"
     if not site_json.exists() or args.force:
@@ -50,7 +56,11 @@ def cmd_init(args: argparse.Namespace) -> int:
                 {
                     "id": slice_id,
                     "title": args.slice_title or slice_id,
-                    "summary": "聚焦核心调用链、交互状态机与关键源码区间的深度切片。",
+                    "summary": (
+                        "聚焦核心调用链、交互状态机与关键源码区间的深度切片。"
+                        if zh
+                        else "Focused feature slice covering core call chains, interactive state machines, and key source spans."
+                    ),
                 }
             )
         starter_files: list[str] = []
@@ -58,26 +68,35 @@ def cmd_init(args: argparse.Namespace) -> int:
             starter_files = [p.relative_to(repo).as_posix() for p in iter_repo_files(repo)[:25]]
         cfg = {
             "schema_version": 2,
+            "lang": lang,
             "mode": mode,
             "title": title,
             "brand_main": brand,
-            "brand_sub": args.brand_sub,
+            "brand_sub": brand_sub,
             "repo_path": compute_repo_ref(repo, out_dir),
             "commit": "auto",
             "port": args.port,
             "overview_file": "overview.md",
-            "tutor": {
-                "role": "资深系统架构与源码精读导师",
-                "reader_profile": "熟悉基础技术栈，希望结合交互式多维图表、样例状态机与逐行代码彻底吃透底层设计。",
-                "example_anchor": "结合具体小规模数值样例或真实状态转移步骤推演",
-            },
+            "tutor": (
+                {
+                    "role": "资深系统架构与源码精读导师",
+                    "reader_profile": "熟悉基础技术栈，希望结合交互式多维图表、样例状态机与逐行代码彻底吃透底层设计。",
+                    "example_anchor": "结合具体小规模数值样例或真实状态转移步骤推演",
+                }
+                if zh
+                else {
+                    "role": "Senior Systems Architecture & Source Code Tutor",
+                    "reader_profile": "Experienced developer aiming to master architecture, state transitions, and low-level implementation details through interactive diagrams and code.",
+                    "example_anchor": "walk through concrete small-scale numeric traces or state transitions",
+                }
+            ),
             "slices": slices,
             "wiki": [
                 {
                     "id": f"{slice_id}-mechanism" if slice_id else "core-mechanism",
-                    "title": "核心机制与状态机推演",
-                    "subtitle": "跨文件架构拓扑 + 样例状态机交互推演",
-                    "badge": "多图+FSM",
+                    "title": "核心机制与状态机推演" if zh else "Core Mechanism & State Machine",
+                    "subtitle": "跨文件架构拓扑 + 样例状态机交互推演" if zh else "Cross-file topology + concrete trace state machine",
+                    "badge": "多图+FSM" if zh else "Visuals+FSM",
                     "file": f"wiki/01-{slice_id or 'core-mechanism'}.md",
                     **({"slice": slice_id} if slice_id else {}),
                 }
@@ -85,8 +104,8 @@ def cmd_init(args: argparse.Namespace) -> int:
             "chapters": [
                 {
                     "id": f"{slice_id}-ch1" if slice_id else "ch1",
-                    "title": "第 1 章 · 核心链路入口",
-                    "desc": "按真实调用与数据流顺序精读关键模块。",
+                    "title": "第 1 章 · 核心链路入口" if zh else "Chapter 1 · Core Entry & Flow",
+                    "desc": "按真实调用与数据流顺序精读关键模块。" if zh else "Read core modules in execution and data-flow order.",
                     "files": starter_files,
                     **({"slice": slice_id} if slice_id else {}),
                 }
@@ -96,35 +115,46 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     ov = out_dir / "overview.md"
     if not ov.exists() or args.force:
-        ov.write_text(
+        ov_body = (
             f"# {title}\n\n"
             f"这里提供 **L1 全景拓扑 → L2 多图/样例状态机专题页 → L3 源码逐行/切片精读** 三层联动视图。\n\n"
             f"<!-- 在下方挂载交互式 HTML/SVG 拓扑或状态机组件，例如： -->\n"
-            f"<!-- :::viz arch-topology -->\n",
-            encoding="utf-8",
+            f"<!-- :::viz arch-topology -->\n"
+            if zh
+            else f"# {title}\n\n"
+            f"Interactive 3-layer exploration: **L1 Architecture Panorama → L2 Multi-View & Concrete State-Machine Wiki → L3 Source Walkthrough**.\n\n"
+            f"<!-- Mount interactive HTML/SVG visuals below, e.g.: -->\n"
+            f"<!-- :::viz arch-topology -->\n"
         )
+        ov.write_text(ov_body, encoding="utf-8")
 
     w1 = out_dir / "wiki" / f"01-{slice_id or 'core-mechanism'}.md"
     if not w1.exists() or args.force:
-        w1.write_text(
+        w1_body = (
             "# 核心机制与状态机推演\n\n"
-            "在此结合 HTML/SVG 多视图组件（`:::viz <id>`）与源码引用（如 `pkg/file.py:10-30`）拆解跨文件机制。\n",
-            encoding="utf-8",
+            "在此结合 HTML/SVG 多视图组件（`:::viz <id>`）与源码引用（如 `pkg/file.py:10-30`）拆解跨文件机制。\n"
+            if zh
+            else "# Core Mechanism & State Machine\n\n"
+            "Combine multi-view HTML/SVG visuals (`:::viz <id>`) and interactive code refs (`pkg/file.py:10-30`) to unpack cross-file mechanics.\n"
         )
+        w1.write_text(w1_body, encoding="utf-8")
 
     ctx_md = out_dir / "atlas_context.md"
     if not ctx_md.exists() or args.force:
-        ctx_md.write_text(
+        ctx_body = (
             f"# {title} · 建站作者内参\n\n"
-            f"在此浓缩全站核心架构主线、跨文件隐式不变量与易踩坑点（约 1,000-1,500 字），新提问 Session 首轮将自动注入本文件。\n",
-            encoding="utf-8",
+            f"在此浓缩全站核心架构主线、跨文件隐式不变量与易踩坑点（约 1,000-1,500 字），新提问 Session 首轮将自动注入本文件。\n"
+            if zh
+            else f"# {title} · Distilled Architecture & Gotchas\n\n"
+            f"Summarize the site's file/wiki map, cross-file invariants, and subtle implementation gotchas (~1,000-1,500 words). Automatically injected into Turn 1 of every new Q&A session.\n"
         )
+        ctx_md.write_text(ctx_body, encoding="utf-8")
 
     gi = out_dir / ".gitignore"
     if not gi.exists():
         gi.write_text("data/tutor_state.json\n__pycache__/\n", encoding="utf-8")
 
-    print(f"[OK] Initialized Code Atlas site at: {out_dir} (mode={mode}, pure-content folder)")
+    print(f"[OK] Initialized Code Atlas site at: {out_dir} (mode={mode}, lang={lang}, pure-content folder)")
     print(f"     Repo   : {repo}")
     print(f"     Config : {site_json}")
     print(f"     Serve  : code-atlas serve {out_dir}")
@@ -135,6 +165,7 @@ def cmd_add_slice(args: argparse.Namespace) -> int:
     cfg_path = resolve_site_json(Path(args.site))
     base = cfg_path.parent
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    zh = str(cfg.get("lang") or "zh").lower().startswith("zh")
     sid = args.id.strip()
     slices = cfg.setdefault("slices", [])
     if any(s.get("id") == sid for s in slices):
@@ -145,9 +176,9 @@ def cmd_add_slice(args: argparse.Namespace) -> int:
     cfg.setdefault("wiki", []).append(
         {
             "id": f"{sid}-overview",
-            "title": f"{args.title} · 机制与状态机",
+            "title": f"{args.title} · 机制与状态机" if zh else f"{args.title} · Mechanism & State Machine",
             "subtitle": args.summary or "",
-            "badge": "专题切片",
+            "badge": "专题切片" if zh else "Feature Slice",
             "slice": sid,
             "file": wiki_rel,
         }
@@ -156,7 +187,7 @@ def cmd_add_slice(args: argparse.Namespace) -> int:
         {
             "id": f"{sid}-ch1",
             "slice": sid,
-            "title": f"{args.title} · 关键源码区间",
+            "title": f"{args.title} · 关键源码区间" if zh else f"{args.title} · Key Source Spans",
             "desc": args.summary or "",
             "files": [],
         }
@@ -186,12 +217,13 @@ def main(argv: list[str] | None = None) -> None:
     p_init = sub.add_parser("init", help="Initialize a pure-content Code Atlas walkthrough directory")
     p_init.add_argument("--repo", required=True, help="Path to target source repository")
     p_init.add_argument("--out", required=True, help="Output site directory")
+    p_init.add_argument("--lang", default="zh", help="Site natural language code matching user conversation (e.g. zh, en, ja, ko)")
     p_init.add_argument("--mode", choices=["full", "sliced"], default="full", help="Full repo vs Feature-Slice mode")
     p_init.add_argument("--slice-id", default="", help="Optional initial slice slug (e.g. 'duplex-session')")
     p_init.add_argument("--slice-title", default="", help="Optional initial slice title")
     p_init.add_argument("--title", default="", help="Site title")
     p_init.add_argument("--brand", default="", help="Topbar brand title")
-    p_init.add_argument("--brand-sub", default="Atlas 精读", help="Topbar brand subtitle")
+    p_init.add_argument("--brand-sub", default="", help="Topbar brand subtitle")
     p_init.add_argument("--port", type=int, default=8778, help="Default HTTP server port")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing site.json and starter markdown")
 

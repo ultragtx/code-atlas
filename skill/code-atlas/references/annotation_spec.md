@@ -11,12 +11,12 @@ Code Atlas supports **two modes** for L3 source annotations:
 1. **File Path Mapping**:
    - Source `<repo>/<relpath>` maps to `<site>/annotations/<relpath>.md` (e.g., `sglang_omni/scheduling/session.py` → `annotations/sglang_omni/scheduling/session.py.md`).
 2. **Top-of-File Header & Overview**:
-   - Line 1: `# <relpath> — 一句话核心职责`
-   - Overview section (before the first `## L...` block): 3–6 concise bullets explaining this file's role in the call chain, key invariants, and upstream/downstream links (`pkg/caller.py:42-55`).
+   - Line 1: `# <relpath> — <One-line core responsibility in site's target lang>`
+   - Overview section (before the first `## L...` block): 3–6 concise bullets (in the site's target `lang`) explaining this file's role in the call chain, key invariants, and upstream/downstream links (`pkg/caller.py:42-55`).
    - Do **NOT** use any `## ` headings in the overview section.
 3. **Block Header Syntax (Strict Regex `^## L(\d+)(?:-L?(\d+))?\s*\|\s*(.+)$`)**:
-   - Range block: `## L12-L28 | Scheduler.schedule：先 Prefill 后 Decode 的双阶段批调度`
-   - Single-line block: `## L5 | 全局上下文单例声明`
+   - Range block: `## L12-L28 | <Symbol or Phase>: <Concise summary in site's target lang>`
+   - Single-line block: `## L5 | <Concise summary in site's target lang>`
    - Rules:
      - `1 <= start <= end <= total_lines` (verify exact line numbers first!).
      - Strictly ascending and **never overlapping** (`next.start > prev.end`).

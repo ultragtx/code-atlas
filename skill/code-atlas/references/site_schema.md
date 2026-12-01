@@ -5,6 +5,7 @@ Every Code Atlas site folder is pure data driven by `site.json`:
 ```json
 {
   "schema_version": 2,
+  "lang": "zh",
   "mode": "sliced",
   "title": "SGLang-Omni · 全双工模型与会话调度精读",
   "brand_main": "SGLang-Omni",
@@ -63,5 +64,8 @@ Every Code Atlas site folder is pure data driven by `site.json`:
 ```
 
 ## Field Notes
+- `lang`: Natural language code matching the user's conversation language (`"zh"`, `"en"`, `"ja"`, `"ko"`, `"fr"`, `"de"`, etc.; defaults to `"zh"` if omitted for backward compatibility). Controls both Web UI chrome (`zh` / `en` built in) and the `agy` AI Tutor system prompt & response language rule.
+- `ui` *(optional object)*: Overrides any Web UI chrome label when `lang` is a third language other than `zh` or `en` (e.g., `"ja"` or `"ko"`). Key labels you can override in ~20 lines:
+  `toggle_nav`, `mode_sliced`, `mode_full`, `quick_open_label`, `sess_isolated`, `sess_cont_label`, `sess_cont_pending`, `sess_reset`, `theme_dark`, `theme_light`, `tutor_btn`, `slice_lens`, `explorer_hdr`, `nav_home`, `nav_wiki_sec`, `nav_code_sec`, `nav_slice_tag`, `nav_all_hist`, `outline_symbols_hdr`, `outline_toc_hdr`, `outline_filter_ph`, `crumb_home`, `viz_ask_view`, `viz_ask_diag`, `step_scen_lbl`, `step_prev`, `step_play`, `step_pause`, `step_next`, `step_ask`, `peek_badge`, `peek_ask_btn`, `peek_jump_btn`, `ask_title`, `hist_btn_label`, `new_q_btn`, `send_ask`, `send_followup`, `inp_ph_ask`, `badge_isolated`, `badge_cont_first`.
 - `mode`: `"full"` (expects ~100% coverage on every file in `chapters[].files`) or `"sliced"` (supports per-file `"focus": [[s1, e1], ...]` ranges for large files while still allowing full-file strings for small self-contained files by setting `"mode": "full"` on that file entry or covering its core functions).
 - `chapters[].files[]`: Either a string `"rel/path.py"` or an object `{"path": "rel/path.py", "focus": [[start, end], ...], "note": "...", "mode": "sliced" | "full"}`.

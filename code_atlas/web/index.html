@@ -50,10 +50,10 @@
   <span id="mode-pill" class="mode-pill" hidden></span>
   <div id="crumb"></div>
   <div class="spacer"></div>
-  <button id="open-quickfile" class="btn small" title="快速搜索并打开仓库内任意源文件 (⌘/Ctrl+K)">🔍 搜源码 <kbd>⌘K</kbd></button>
+  <button id="open-quickfile" class="btn small" title="快速搜索并打开仓库内任意源文件 (⌘/Ctrl+K)"><span id="qf-btn-lbl">🔍 搜源码</span> <kbd>⌘K</kbd></button>
   <div id="session-switch" class="sess-switch">
     <button type="button" id="sess-mode-isolated" class="sess-btn active" title="每次发起新问题都创建彻底干净的独立 Session（双目录挂载 + 自动注入建站内参；同题内可追问）">⚡ 按题全新</button>
-    <button type="button" id="sess-mode-cont" class="sess-btn" title="跨页面、跨图表提问共享同一个连续研读 Session，保留你之前的提问脉络">🔗 连续研读 <span id="sess-cont-id" class="sess-cid"></span></button>
+    <button type="button" id="sess-mode-cont" class="sess-btn" title="跨页面、跨图表提问共享同一个连续研读 Session，保留你之前的提问脉络"><span id="sess-cont-lbl">🔗 连续研读</span> <span id="sess-cont-id" class="sess-cid"></span></button>
     <button type="button" id="sess-reset-cont" class="sess-reset" title="清空当前连续研读记忆，下一问起开启一个全新的连续 Session" hidden>🔄 新开</button>
   </div>
   <button id="theme-toggle" class="btn small" title="切换亮色 / 暗色主题">🌙 暗色</button>
@@ -64,14 +64,14 @@
   <div id="nav-resizer" title="拖拽调整左栏宽度"></div>
 
   <div id="slice-bar" class="slice-bar" hidden>
-    <label class="small muted">🎯 专题透镜</label>
+    <label id="slice-lens-lbl" class="small muted">🎯 专题透镜</label>
     <select id="slice-select"></select>
   </div>
 
   <div id="pane-files" class="nav-pane files-pane">
     <div id="hdr-files" class="pane-hdr" title="点击折叠/展开导航树">
       <span class="arrow">▾</span>
-      <span>专题图解与源码 · EXPLORER</span>
+      <span id="explorer-hdr-lbl">专题图解与源码 · EXPLORER</span>
     </div>
     <div id="nav-files" class="pane-body"></div>
   </div>
@@ -96,7 +96,7 @@
 <!-- Slide-over Code Peek Drawer (for inspecting `file:line` refs directly from Wiki & State Machines) -->
 <section id="peek-drawer" class="peek-drawer" hidden>
   <div class="peek-head">
-    <span class="peek-badge">源码速览</span>
+    <span id="peek-badge-lbl" class="peek-badge">源码速览</span>
     <code id="peek-loc" class="peek-loc"></code>
     <div class="spacer"></div>
     <button id="peek-ask-btn" class="btn small">💬 问这段代码</button>
@@ -128,20 +128,20 @@
   <div id="ask-resizer" title="拖拽调整提问面板宽度"></div>
 
   <div class="ask-head">
-    <b>💬 导师问答</b>
-    <span id="thread-badge" class="thread-badge">新问题</span>
+    <b id="ask-head-title">💬 导师问答</b>
+    <span id="thread-badge" class="thread-badge">⚡ 全新会话</span>
     <div class="spacer"></div>
-    <button class="btn small" id="toggle-hist-btn" title="展开/收起历史话题列表">🗂 历史 <span id="hist-count">0</span></button>
+    <button class="btn small" id="toggle-hist-btn" title="展开/收起历史话题列表"><span id="hist-btn-lbl">🗂 历史</span> <span id="hist-count">0</span></button>
     <button class="btn small" id="new-thread-btn" title="结束当前追问串，另起一个干净的新问题">＋ 新问题</button>
     <button class="icon" id="close-ask" title="关闭">✕</button>
   </div>
 
   <div id="hist-drawer" class="hist-drawer" hidden>
     <div class="ask-hist-head">
-      <b>话题记录</b>
-      <span class="small muted">点任意一条展开阅读或追问</span>
+      <b id="hist-hdr-lbl">话题记录</b>
+      <span id="hist-sub-lbl" class="small muted">点任意一条展开阅读或追问</span>
       <div class="spacer"></div>
-      <label class="small muted"><input type="checkbox" id="hist-all"> 全部页面</label>
+      <label class="small muted"><input type="checkbox" id="hist-all"> <span id="hist-all-lbl">全部页面</span></label>
     </div>
     <div id="ask-history"></div>
   </div>
@@ -150,27 +150,27 @@
 
   <div id="ask-composer" class="ask-composer">
     <div id="composer-bar" class="composer-bar" title="点击展开输入框">
-      <span id="composer-bar-label" class="composer-bar-label">✏️ 点击此处展开输入框提问 / 追问…</span>
+      <span id="composer-bar-label" class="composer-bar-label">✏️ 点击此处展开输入框提问…</span>
       <span id="ask-status-mini" class="small muted"></span>
       <button class="btn small" id="expand-comp-btn" type="button">展开 ▴</button>
     </div>
 
     <div class="composer-body">
       <div class="composer-top">
-        <div id="ask-context" class="ask-context muted">未选中代码或图表</div>
+        <div id="ask-context" class="ask-context muted"></div>
         <button class="btn small" id="toggle-opts-btn" type="button" title="展开/收起模型与思考强度设置">⚙️ 参数</button>
         <button class="btn small" id="collapse-comp-btn" type="button" title="折叠输入区，放大上方回答阅读面积">收起 ▾</button>
       </div>
 
       <div id="ask-opts" class="ask-opts" hidden>
-        <label class="small muted">模型
-          <select id="ask-model" title="默认跟随你在 CLI 里选的模型；也可在此单独指定">
-            <option value="">跟随 CLI 当前设置</option>
+        <label class="small muted"><span id="opt-model-lbl">模型</span>
+          <select id="ask-model">
+            <option value="">跟随 CLI</option>
           </select>
         </label>
-        <label class="small muted">强度
-          <select id="ask-effort" title="默认跟随 CLI 设置">
-            <option value="" selected>默认（跟随 CLI）</option>
+        <label class="small muted"><span id="opt-effort-lbl">强度</span>
+          <select id="ask-effort">
+            <option id="opt-effort-def" value="" selected>默认（跟随 CLI）</option>
             <option value="low">low</option>
             <option value="medium">medium</option>
             <option value="high">high</option>
@@ -178,10 +178,10 @@
             <option value="max">max</option>
           </select>
         </label>
-        <label class="small muted" id="withcode-wrap"><input type="checkbox" id="ask-withcode" checked> 附带关联源码</label>
+        <label class="small muted" id="withcode-wrap"><input type="checkbox" id="ask-withcode" checked> <span id="opt-withcode-lbl">附带关联源码</span></label>
       </div>
 
-      <textarea id="ask-input" placeholder="针对选中代码、状态机步骤或专题讲解提问…（⌘/Ctrl+Enter 发送）"></textarea>
+      <textarea id="ask-input" placeholder="输入问题（自动附源码/专题/状态机上下文；⌘/Ctrl+Enter 发送）"></textarea>
 
       <div class="ask-row">
         <div id="ask-status" class="small muted"></div>

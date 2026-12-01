@@ -35,6 +35,11 @@ description: >-
 4. **Smart Scoping (`full` vs `sliced`)**:
    - Compact repo (`<= 2,500` LOC): use `--mode full` and cover `>= 98%` of non-empty lines across core files.
    - Large repo (`> 2,500` LOC): **DO NOT boil the ocean**. Use `--mode sliced --slice-id <slug>` focused on the requested feature or call chain! Use `code-atlas inspect` to find exact class/method `[Lstart-Lend]` spans and declare `"focus": [[s1, e1], ...]` in `site.json` (see [references/site_schema.md](./references/site_schema.md)).
+5. **Follow Conversation Language (Single-Language Site)**:
+   - Each generated site uses **one consistent natural language** matching the language the user is conversing in (`zh`, `en`, `ja`, `ko`, `fr`, `de`, etc.), unless the user explicitly requests a different output language. Never build a runtime language switcher on the finished site.
+   - Pass `--lang <code>` to `code-atlas init` and set `"lang": "<code>"` in `site.json`.
+   - Write **all** generated prose in that language — `site.json` titles/subtitles/badges/`tutor` persona, `overview.md`, `wiki/*.md`, all node/step labels and explanations in `visuals/*.js`, every `annotations/<relpath>.md` block, `atlas_context.md`, and subagent prompts — while keeping file paths, code identifiers, and AST symbol names in their exact original source form.
+   - The web shell and AI tutor automatically localize for `zh` and `en`. When `"lang"` is another language (e.g., `ja`, `ko`, `de`, `fr`), also populate the optional `"ui"` label map in `site.json` (see [references/site_schema.md](./references/site_schema.md)) so topbar, sidebar, stepper, and tutor buttons match that language too.
 
 ---
 
@@ -54,15 +59,15 @@ Decide `mode: "full"` vs `mode: "sliced"`, design **2–5 L2 Wiki mechanism page
 ### Step 2: Initialize Site Skeleton (or Add a Slice)
 
 ```bash
-# New full-repo site:
-code-atlas init --repo /path/to/repo --out guide/<name> --mode full --port 8777
+# New full-repo site (set --lang to match user conversation language, e.g. zh / en / ja):
+code-atlas init --repo /path/to/repo --out guide/<name> --lang zh --mode full --port 8777
 
 # New feature-slice site on a large repo:
-code-atlas init --repo /path/to/repo --out guide/<name> --mode sliced \
-  --slice-id duplex-session --slice-title "Duplex 全双工会话调度" --port 8778
+code-atlas init --repo /path/to/repo --out guide/<name> --lang en --mode sliced \
+  --slice-id duplex-session --slice-title "Duplex Session Scheduling" --port 8778
 
 # Add another slice later to an existing site:
-code-atlas add-slice guide/<name> --id barge-in --title "打断与状态回滚链路"
+code-atlas add-slice guide/<name> --id barge-in --title "Barge-in & Control Fencing"
 ```
 
 Curate `<site>/site.json` following [references/site_schema.md](./references/site_schema.md).
