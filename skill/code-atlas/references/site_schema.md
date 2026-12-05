@@ -10,7 +10,7 @@ Every Code Atlas site folder is pure data driven by `site.json`:
   "title": "SGLang-Omni · 全双工模型与会话调度精读",
   "brand_main": "SGLang-Omni",
   "brand_sub": "Duplex Atlas",
-  "repo_path": "../../study/repos/sglang-omni",
+  "repo_path": "../repos/sglang-omni",
   "commit": "auto",
   "port": 8778,
   "overview_file": "overview.md",
@@ -64,8 +64,14 @@ Every Code Atlas site folder is pure data driven by `site.json`:
 ```
 
 ## Field Notes
-- `lang`: Natural language code matching the user's conversation language (`"zh"`, `"en"`, `"ja"`, `"ko"`, `"fr"`, `"de"`, etc.; defaults to `"zh"` if omitted for backward compatibility). Controls both Web UI chrome (`zh` / `en` built in) and the `agy` AI Tutor system prompt & response language rule.
-- `ui` *(optional object)*: Overrides any Web UI chrome label when `lang` is a third language other than `zh` or `en` (e.g., `"ja"` or `"ko"`). Key labels you can override in ~20 lines:
-  `toggle_nav`, `mode_sliced`, `mode_full`, `quick_open_label`, `sess_isolated`, `sess_cont_label`, `sess_cont_pending`, `sess_reset`, `theme_dark`, `theme_light`, `tutor_btn`, `slice_lens`, `explorer_hdr`, `nav_home`, `nav_wiki_sec`, `nav_code_sec`, `nav_slice_tag`, `nav_all_hist`, `outline_symbols_hdr`, `outline_toc_hdr`, `outline_filter_ph`, `crumb_home`, `viz_ask_view`, `viz_ask_diag`, `step_scen_lbl`, `step_prev`, `step_play`, `step_pause`, `step_next`, `step_ask`, `peek_badge`, `peek_ask_btn`, `peek_jump_btn`, `ask_title`, `hist_btn_label`, `new_q_btn`, `send_ask`, `send_followup`, `inp_ph_ask`, `badge_isolated`, `badge_cont_first`.
+- `lang`: BCP 47 language tag matching the user's conversation language (`"zh"`, `"en"`, `"ja"`, `"ko"`, `"fr"`, `"de"`, …; defaults to `"zh"` if omitted for backward compatibility). Selects the locale for the web UI chrome, the live diagram snapshots sent to the tutor, and the `agy` tutor system prompt / response-language rule. Built-in catalogs live in `code_atlas/locales/<lang>.json` (currently `zh`, `en`, `ja`); lookup falls back from the most specific tag to English (`ja-JP` → `ja` → `en`).
+- `i18n` *(optional object)*: Per-site string overrides by namespace — `"web"` (UI labels, tooltips, snapshot labels) and `"tutor"` (prompt section headers, persona defaults, status messages). Use it to translate a language without a built-in catalog or to reword individual labels. Keys and `{placeholder}` names must match `code_atlas/locales/en.json`; a translation may omit a placeholder but never add a new one. `code-atlas validate` lists untranslated strings and unknown keys.
+  ```json
+  "i18n": {
+    "web":   { "tutor_btn": "💬 AI 튜터", "send_ask": "질문하기", "step_next": "다음 ▶" },
+    "tutor": { "hdr_question": "[질문]", "status_queued": "이전 질문에 답변 중입니다. 대기 중…" }
+  }
+  ```
+- `ui` *(legacy)*: Same as `"i18n": {"web": {...}}`; still honoured for older sites.
 - `mode`: `"full"` (expects ~100% coverage on every file in `chapters[].files`) or `"sliced"` (supports per-file `"focus": [[s1, e1], ...]` ranges for large files while still allowing full-file strings for small self-contained files by setting `"mode": "full"` on that file entry or covering its core functions).
 - `chapters[].files[]`: Either a string `"rel/path.py"` or an object `{"path": "rel/path.py", "focus": [[start, end], ...], "note": "...", "mode": "sliced" | "full"}`.

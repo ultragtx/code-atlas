@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Code Atlas · 架构图解与源码精读</title>
+<title>Code Atlas</title>
+<!-- atlas:i18n -->
 <script>
   try {
     document.documentElement.setAttribute('data-theme', localStorage.getItem('ca_theme') || localStorage.getItem('ct_theme') || 'light');
@@ -45,47 +46,47 @@
 </svg>
 
 <header id="topbar">
-  <button id="toggle-nav" class="btn small" title="折叠/展开左侧栏 (⌘/Ctrl+B)">☰ 左栏</button>
+  <button id="toggle-nav" class="btn small" data-i18n="toggle_nav" data-i18n-title="toggle_nav_tip"></button>
   <div class="brand" onclick="location.hash='#/'"><span id="brand-main" style="color:var(--strong);font-weight:700">Code</span> <span id="brand-sub">Atlas</span></div>
   <span id="mode-pill" class="mode-pill" hidden></span>
   <div id="crumb"></div>
   <div class="spacer"></div>
-  <button id="open-quickfile" class="btn small" title="快速搜索并打开仓库内任意源文件 (⌘/Ctrl+K)"><span id="qf-btn-lbl">🔍 搜源码</span> <kbd>⌘K</kbd></button>
+  <button id="open-quickfile" class="btn small" data-i18n-title="quick_open_tip"><span data-i18n="quick_open_label"></span> <kbd>⌘K</kbd></button>
   <div id="session-switch" class="sess-switch">
-    <button type="button" id="sess-mode-isolated" class="sess-btn active" title="每次发起新问题都创建彻底干净的独立 Session（双目录挂载 + 自动注入建站内参；同题内可追问）">⚡ 按题全新</button>
-    <button type="button" id="sess-mode-cont" class="sess-btn" title="跨页面、跨图表提问共享同一个连续研读 Session，保留你之前的提问脉络"><span id="sess-cont-lbl">🔗 连续研读</span> <span id="sess-cont-id" class="sess-cid"></span></button>
-    <button type="button" id="sess-reset-cont" class="sess-reset" title="清空当前连续研读记忆，下一问起开启一个全新的连续 Session" hidden>🔄 新开</button>
+    <button type="button" id="sess-mode-isolated" class="sess-btn active" data-i18n="sess_isolated" data-i18n-title="sess_isolated_tip"></button>
+    <button type="button" id="sess-mode-cont" class="sess-btn" data-i18n-title="sess_cont_tip"><span data-i18n="sess_cont_label"></span> <span id="sess-cont-id" class="sess-cid"></span></button>
+    <button type="button" id="sess-reset-cont" class="sess-reset" data-i18n="sess_reset" data-i18n-title="sess_reset_tip" hidden></button>
   </div>
-  <button id="theme-toggle" class="btn small" title="切换亮色 / 暗色主题">🌙 暗色</button>
-  <button id="toggle-ask" class="btn small primary">💬 导师问答</button>
+  <button id="theme-toggle" class="btn small" data-i18n-title="theme_tip"></button>
+  <button id="toggle-ask" class="btn small primary" data-i18n="tutor_btn"></button>
 </header>
 
 <nav id="sidebar">
-  <div id="nav-resizer" title="拖拽调整左栏宽度"></div>
+  <div id="nav-resizer" data-i18n-title="nav_resizer_tip"></div>
 
   <div id="slice-bar" class="slice-bar" hidden>
-    <label id="slice-lens-lbl" class="small muted">🎯 专题透镜</label>
+    <label class="small muted" data-i18n="slice_lens"></label>
     <select id="slice-select"></select>
   </div>
 
   <div id="pane-files" class="nav-pane files-pane">
-    <div id="hdr-files" class="pane-hdr" title="点击折叠/展开导航树">
+    <div id="hdr-files" class="pane-hdr" data-i18n-title="files_pane_tip">
       <span class="arrow">▾</span>
-      <span id="explorer-hdr-lbl">专题图解与源码 · EXPLORER</span>
+      <span data-i18n="explorer_hdr"></span>
     </div>
     <div id="nav-files" class="pane-body"></div>
   </div>
 
-  <div id="outline-resizer" title="上下拖拽调整导航树与大纲比例"></div>
+  <div id="outline-resizer" data-i18n-title="outline_resizer_tip"></div>
 
   <div id="pane-outline" class="nav-pane outline-pane">
-    <div id="hdr-outline" class="pane-hdr" title="点击折叠/展开大纲">
+    <div id="hdr-outline" class="pane-hdr" data-i18n-title="outline_pane_tip">
       <span class="arrow">▾</span>
-      <span id="outline-title">大纲 · OUTLINE</span>
+      <span id="outline-title"></span>
       <span id="outline-count" class="pane-cnt"></span>
     </div>
     <div class="outline-search-wrap">
-      <input id="outline-filter" type="text" placeholder="筛选章节 / 图表 / 函数名…" autocomplete="off">
+      <input id="outline-filter" type="text" data-i18n-placeholder="outline_filter_ph" autocomplete="off">
     </div>
     <div id="nav-outline" class="pane-body"></div>
   </div>
@@ -96,12 +97,12 @@
 <!-- Slide-over Code Peek Drawer (for inspecting `file:line` refs directly from Wiki & State Machines) -->
 <section id="peek-drawer" class="peek-drawer" hidden>
   <div class="peek-head">
-    <span id="peek-badge-lbl" class="peek-badge">源码速览</span>
+    <span class="peek-badge" data-i18n="peek_badge"></span>
     <code id="peek-loc" class="peek-loc"></code>
     <div class="spacer"></div>
-    <button id="peek-ask-btn" class="btn small">💬 问这段代码</button>
-    <a id="peek-jump-btn" class="btn small primary" href="#/">进入逐行精读 ↗</a>
-    <button id="peek-close-btn" class="icon" title="关闭 (Esc)">✕</button>
+    <button id="peek-ask-btn" class="btn small" data-i18n="peek_ask_btn"></button>
+    <a id="peek-jump-btn" class="btn small primary" href="#/" data-i18n="peek_jump_btn"></a>
+    <button id="peek-close-btn" class="icon" data-i18n-title="close_esc_tip">✕</button>
   </div>
   <div class="peek-body">
     <div id="peek-code" class="peek-code"></div>
@@ -117,7 +118,7 @@
   <div class="qf-dialog">
     <div class="qf-head">
       <span>🔍</span>
-      <input id="qf-input" type="text" placeholder="输入文件名或路径打开仓库内任意源文件（即便未列入当前切片也可直接阅读与提问）…" autocomplete="off">
+      <input id="qf-input" type="text" data-i18n-placeholder="qf_placeholder" autocomplete="off">
       <button id="qf-close" class="icon">✕</button>
     </div>
     <div id="qf-list" class="qf-list"></div>
@@ -125,23 +126,23 @@
 </div>
 
 <aside id="askpanel">
-  <div id="ask-resizer" title="拖拽调整提问面板宽度"></div>
+  <div id="ask-resizer" data-i18n-title="ask_resizer_tip"></div>
 
   <div class="ask-head">
-    <b id="ask-head-title">💬 导师问答</b>
-    <span id="thread-badge" class="thread-badge">⚡ 全新会话</span>
+    <b data-i18n="ask_title"></b>
+    <span id="thread-badge" class="thread-badge"></span>
     <div class="spacer"></div>
-    <button class="btn small" id="toggle-hist-btn" title="展开/收起历史话题列表"><span id="hist-btn-lbl">🗂 历史</span> <span id="hist-count">0</span></button>
-    <button class="btn small" id="new-thread-btn" title="结束当前追问串，另起一个干净的新问题">＋ 新问题</button>
-    <button class="icon" id="close-ask" title="关闭">✕</button>
+    <button class="btn small" id="toggle-hist-btn" data-i18n-title="hist_btn_tip"><span data-i18n="hist_btn_label"></span> <span id="hist-count">0</span></button>
+    <button class="btn small" id="new-thread-btn" data-i18n="new_q_btn" data-i18n-title="new_q_tip"></button>
+    <button class="icon" id="close-ask" data-i18n-title="close_tip">✕</button>
   </div>
 
   <div id="hist-drawer" class="hist-drawer" hidden>
     <div class="ask-hist-head">
-      <b id="hist-hdr-lbl">话题记录</b>
-      <span id="hist-sub-lbl" class="small muted">点任意一条展开阅读或追问</span>
+      <b data-i18n="hist_hdr"></b>
+      <span class="small muted" data-i18n="hist_sub"></span>
       <div class="spacer"></div>
-      <label class="small muted"><input type="checkbox" id="hist-all"> <span id="hist-all-lbl">全部页面</span></label>
+      <label class="small muted"><input type="checkbox" id="hist-all"> <span data-i18n="hist_all_pages"></span></label>
     </div>
     <div id="ask-history"></div>
   </div>
@@ -149,28 +150,28 @@
   <div id="ask-thread" class="ask-thread"></div>
 
   <div id="ask-composer" class="ask-composer">
-    <div id="composer-bar" class="composer-bar" title="点击展开输入框">
-      <span id="composer-bar-label" class="composer-bar-label">✏️ 点击此处展开输入框提问…</span>
+    <div id="composer-bar" class="composer-bar" data-i18n-title="composer_bar_tip">
+      <span id="composer-bar-label" class="composer-bar-label"></span>
       <span id="ask-status-mini" class="small muted"></span>
-      <button class="btn small" id="expand-comp-btn" type="button">展开 ▴</button>
+      <button class="btn small" id="expand-comp-btn" type="button" data-i18n="expand_btn"></button>
     </div>
 
     <div class="composer-body">
       <div class="composer-top">
         <div id="ask-context" class="ask-context muted"></div>
-        <button class="btn small" id="toggle-opts-btn" type="button" title="展开/收起模型与思考强度设置">⚙️ 参数</button>
-        <button class="btn small" id="collapse-comp-btn" type="button" title="折叠输入区，放大上方回答阅读面积">收起 ▾</button>
+        <button class="btn small" id="toggle-opts-btn" type="button" data-i18n="opts_btn" data-i18n-title="opts_tip"></button>
+        <button class="btn small" id="collapse-comp-btn" type="button" data-i18n="collapse_btn" data-i18n-title="collapse_tip"></button>
       </div>
 
       <div id="ask-opts" class="ask-opts" hidden>
-        <label class="small muted"><span id="opt-model-lbl">模型</span>
+        <label class="small muted"><span data-i18n="opt_model"></span>
           <select id="ask-model">
-            <option value="">跟随 CLI</option>
+            <option value="" data-i18n="opt_follow_cli"></option>
           </select>
         </label>
-        <label class="small muted"><span id="opt-effort-lbl">强度</span>
+        <label class="small muted"><span data-i18n="opt_effort"></span>
           <select id="ask-effort">
-            <option id="opt-effort-def" value="" selected>默认（跟随 CLI）</option>
+            <option value="" selected data-i18n="opt_effort_def"></option>
             <option value="low">low</option>
             <option value="medium">medium</option>
             <option value="high">high</option>
@@ -178,23 +179,23 @@
             <option value="max">max</option>
           </select>
         </label>
-        <label class="small muted" id="withcode-wrap"><input type="checkbox" id="ask-withcode" checked> <span id="opt-withcode-lbl">附带关联源码</span></label>
+        <label class="small muted" id="withcode-wrap"><input type="checkbox" id="ask-withcode" checked> <span data-i18n="opt_withcode"></span></label>
       </div>
 
-      <textarea id="ask-input" placeholder="输入问题（自动附源码/专题/状态机上下文；⌘/Ctrl+Enter 发送）"></textarea>
+      <textarea id="ask-input"></textarea>
 
       <div class="ask-row">
         <div id="ask-status" class="small muted"></div>
         <div class="spacer"></div>
-        <button class="btn primary" id="ask-send">发起提问</button>
+        <button class="btn primary" id="ask-send"></button>
       </div>
     </div>
   </div>
 </aside>
 
 <div id="float-ask" class="float-ask">
-  <button id="float-ask-go" class="float-go">💬 问这几行</button>
-  <button id="float-ask-cancel" class="float-x" title="取消选择 (Esc)">✕</button>
+  <button id="float-ask-go" class="float-go" data-i18n="float_ask_lines"></button>
+  <button id="float-ask-cancel" class="float-x" data-i18n-title="float_cancel_tip">✕</button>
 </div>
 
 <script src="/atlas-sdk.js"></script>

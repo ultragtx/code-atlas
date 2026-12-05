@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from code_atlas.i18n import Translator, audit_site_locale
+
 RE_BLOCK = re.compile(r"^## L(\d+)(?:-L?(\d+))?\s*\|\s*(.+)$")
 RE_VIZ_DIRECTIVE = re.compile(r"^\s*:::viz\s+([A-Za-z0-9_.-]+)\s*$", re.MULTILINE)
 RE_DATA_REF = re.compile(r"""(?:data-ref|Atlas\.ref\()\s*[=({\['"]*\s*['"]?([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):L?(\d+)(?:-L?(\d+))?""")
@@ -245,7 +247,15 @@ def validate_site(site_target: Path, min_coverage: float = 95.0, allow_missing: 
         for p in doc_problems:
             print(f"       - {p}")
 
-    # 3. Validate chapter source files & annotations
+    # 3. Locale: bundled catalog coverage + site.json i18n overrides (warnings only)
+    tr = Translator.for_site(cfg)
+    locale_notes = audit_site_locale(cfg)
+    source = "bundled catalog" if tr.has_builtin_catalog else "no bundled catalog, English fallback"
+    print(f"[{'OK ' if not locale_notes else 'WRN'}] Locale: lang={tr.lang} ({source})")
+    for note in locale_notes:
+        print(f"       - {note}")
+
+    # 4. Validate chapter source files & annotations
     entries: list[dict] = []
     seen_paths: set[str] = set()
     for ch in cfg.get("chapters", []):

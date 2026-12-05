@@ -7,7 +7,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const T = (k, v) => (window.Atlas && window.Atlas.t ? window.Atlas.t(k, v) : k);
+const T = (k, v) => window.Atlas.t(k, v);
 
 const S = {
   manifest: null,
@@ -173,6 +173,11 @@ function md(src) {
   while (i < ls.length) {
     const l = ls[i];
     if (/^\s*$/.test(l)) { i++; continue; }
+    if (/^\s*<!--/.test(l)) { // HTML comment block (author notes) — not rendered
+      while (i < ls.length && !ls[i].includes('-->')) i++;
+      i++;
+      continue;
+    }
     let vm;
     if ((vm = l.match(RE_VIZ_LINE))) {
       out.push(`<div class="atlas-viz-mount" data-viz="${esc(vm[1])}"></div>`);
@@ -818,7 +823,7 @@ async function showFile(path, l1, l2) {
       return `<div class="seg ${sg.note ? '' : 'gap'}" data-seg-start="${sg.start}" data-seg-end="${sg.end}"><div class="code">${renderCodeLinesHtml(sg.start, sg.end)}</div><div class="note">${note}</div></div>`;
     }).join('');
 
-    const noteFmt = fdata.note ? (window.Atlas?.isZh?.() ? `（${esc(fdata.note)}）` : ` (${esc(fdata.note)})`) : '';
+    const noteFmt = fdata.note ? T('paren', { text: esc(fdata.note) }) : '';
     const sliceNotice = shouldFoldGaps
       ? `<div class="slice-banner">
           <span class="v-badge purple">${esc(T('slice_banner_badge'))}</span>
@@ -1694,51 +1699,6 @@ async function refreshModels(force = false) {
 }
 $('#ask-model').onchange = () => { try { localStorage.setItem('ca_model', $('#ask-model').value); } catch {} };
 
-function applyStaticDomLabels() {
-  const setTxt = (id, key) => { const el = $(id); if (el) el.textContent = T(key); };
-  const setTip = (id, key) => { const el = $(id); if (el) el.title = T(key); };
-  setTxt('#toggle-nav', 'toggle_nav');
-  setTip('#toggle-nav', 'toggle_nav_tip');
-  setTxt('#qf-btn-lbl', 'quick_open_label');
-  setTip('#open-quickfile', 'quick_open_tip');
-  setTxt('#sess-mode-isolated', 'sess_isolated');
-  setTip('#sess-mode-isolated', 'sess_isolated_tip');
-  setTxt('#sess-cont-lbl', 'sess_cont_label');
-  setTip('#sess-mode-cont', 'sess_cont_tip');
-  setTxt('#sess-reset-cont', 'sess_reset');
-  setTip('#sess-reset-cont', 'sess_reset_tip');
-  setTip('#theme-toggle', 'theme_tip');
-  applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
-  setTxt('#toggle-ask', 'tutor_btn');
-  setTxt('#slice-lens-lbl', 'slice_lens');
-  setTxt('#explorer-hdr-lbl', 'explorer_hdr');
-  if ($('#outline-filter')) $('#outline-filter').placeholder = T('outline_filter_ph');
-  setTxt('#peek-badge-lbl', 'peek_badge');
-  setTxt('#peek-ask-btn', 'peek_ask_btn');
-  setTxt('#peek-jump-btn', 'peek_jump_btn');
-  if ($('#qf-input')) $('#qf-input').placeholder = T('qf_placeholder');
-  setTxt('#ask-head-title', 'ask_title');
-  setTxt('#hist-btn-lbl', 'hist_btn_label');
-  setTip('#toggle-hist-btn', 'hist_btn_tip');
-  setTxt('#new-thread-btn', 'new_q_btn');
-  setTip('#new-thread-btn', 'new_q_tip');
-  setTip('#close-ask', 'close_tip');
-  setTxt('#hist-hdr-lbl', 'hist_hdr');
-  setTxt('#hist-sub-lbl', 'hist_sub');
-  setTxt('#hist-all-lbl', 'hist_all_pages');
-  setTxt('#expand-comp-btn', 'expand_btn');
-  setTxt('#toggle-opts-btn', 'opts_btn');
-  setTip('#toggle-opts-btn', 'opts_tip');
-  setTxt('#collapse-comp-btn', 'collapse_btn');
-  setTip('#collapse-comp-btn', 'collapse_tip');
-  setTxt('#opt-model-lbl', 'opt_model');
-  setTxt('#opt-effort-lbl', 'opt_effort');
-  setTxt('#opt-effort-def', 'opt_effort_def');
-  setTxt('#opt-withcode-lbl', 'opt_withcode');
-  setTxt('#float-ask-go', 'float_ask_lines');
-  setTip('#float-ask-cancel', 'float_cancel_tip');
-}
-
 function updateSessionUI() {
   const isoBtn = $('#sess-mode-isolated');
   const contBtn = $('#sess-mode-cont');
@@ -1808,8 +1768,9 @@ $('#hist-all').onchange = renderHistoryList;
 
 (async function init() {
   S.manifest = await api.manifest();
-  if (window.Atlas?.setLocale) window.Atlas.setLocale(S.manifest.lang || 'zh', S.manifest.ui || null);
-  applyStaticDomLabels();
+  if (S.manifest.i18n && !window.ATLAS_I18N) window.Atlas.setLocale(S.manifest.i18n);
+  window.Atlas.applyI18n();
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
   document.title = S.manifest.title || T('site_default_title');
   $('#brand-main').textContent = S.manifest.brand_main || S.manifest.repo_name || 'Code';
   $('#brand-sub').textContent = S.manifest.brand_sub || 'Atlas';

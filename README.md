@@ -10,7 +10,15 @@
    - **Full Mode (`mode: "full"`)**: 100% line-by-line side-by-side reader for compact repos (e.g., `nano-vllm`).
    - **Sliced Mode (`mode: "sliced"`)**: Focus-Range deep dives (`focus: [[L_start, L_end], ...]`) for massive production repos (e.g., `sglang-omni`, `vLLM`), automatically collapsing unrelated intervals into 1-click expandable context bars while enabling instant `⌘/Ctrl+K` browsing of any file in the repository.
 4. **Embedded `agy` CLI AI Tutor**:
-   - Ask about **code lines**, **explanation prose**, **Wiki sections**, or **individual state-machine steps** (`💬 问这一步`), with independent by-the-way topic threads, multi-turn follow-ups, and CLI model sync.
+   - Ask about **code lines**, **explanation prose**, **Wiki sections**, or **individual state-machine steps** (`💬 Ask Step`), with independent by-the-way topic threads, multi-turn follow-ups, and CLI model sync.
+
+## Languages
+
+Each site is built in one language, set by `--lang` / `site.json` `"lang"`. All user-facing strings — web UI, live diagram snapshots, the tutor prompt, and `init` starter content — live in `code_atlas/locales/<lang>.json` (built in: `zh`, `en`, `ja`). Other languages fall back to English and can be translated per site via `site.json` `"i18n"`; `code-atlas validate` reports what is still untranslated. To add a bundled language, copy `en.json`, translate it, and run the tests:
+
+```bash
+python -m unittest discover tests
+```
 
 ## Installation & Global Setup
 

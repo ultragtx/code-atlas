@@ -6,6 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
+from code_atlas.i18n import inject_web_i18n
 from code_atlas.server import WEB_DIR, SiteContext, parse_annotation_blocks
 
 
@@ -60,7 +61,7 @@ def export_static_site(site_target: Path, out_dir: Path) -> int:
         encoding="utf-8",
     )
 
-    idx_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    idx_html = inject_web_i18n((WEB_DIR / "index.html").read_text(encoding="utf-8"), ctx.tr)
     idx_html = idx_html.replace(
         '<script src="/atlas-sdk.js"></script>',
         '<script src="./atlas-bundle.js"></script>\n<script src="./atlas-sdk.js"></script>',
@@ -73,5 +74,5 @@ def export_static_site(site_target: Path, out_dir: Path) -> int:
         for jf in ctx.viz_dir.glob("*.js"):
             shutil.copy2(jf, dst_viz / jf.name)
 
-    print(f"[OK] Exported static offline site to: {out_dir} ({len(wiki_items := wiki_map)} wiki, {len(files_map)} files)")
+    print(f"[OK] Exported static offline site to: {out_dir} ({len(wiki_map)} wiki, {len(files_map)} files)")
     return 0

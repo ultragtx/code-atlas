@@ -17,4 +17,4 @@ code-atlas = "code_atlas.cli:main"
 include = ["code_atlas*"]
 
 [tool.setuptools.package-data]
-code_atlas = ["web/*", "web/**/*"]
+code_atlas = ["web/*", "web/**/*", "locales/*.json"]

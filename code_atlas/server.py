@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from code_atlas.i18n import Translator, inject_web_i18n
 from code_atlas.inspector import iter_repo_files, parse_python_symbols
 from code_atlas.validator import RE_BLOCK, normalize_file_entry
 
@@ -25,6 +26,8 @@ AGY_SETTINGS = AGY_DIR / "settings.json"
 AGY_BRAIN = AGY_DIR / "brain"
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+_WILDCARD_BINDS = {"", "0.0.0.0", "::"}
 _models_lock = threading.Lock()
 _models_cache: list[dict[str, str]] = []
 
@@ -113,6 +116,14 @@ def detect_turn_model(cid: str | None) -> str | None:
     return None
 
 
+def _hostname(netloc: str | None) -> str:
+    """Host part of a ``Host`` header / URL netloc, lower-cased, without port or IPv6 brackets."""
+    value = (netloc or "").strip().lower()
+    if value.startswith("["):
+        return value[1 : value.find("]")]
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
 def parse_annotation_blocks(ann_text: str) -> list[dict]:
     blocks: list[dict] = []
     cur: dict | None = None
@@ -150,6 +161,7 @@ class SiteContext:
     state_file: Path = field(init=False)
     history_file: Path = field(init=False)
     commit_sha: str = field(default="HEAD", init=False)
+    tr: Translator = field(init=False)
     manifest_files: dict[str, dict] = field(default_factory=dict, init=False)
     repo_index: list[str] = field(default_factory=list, init=False)
     state_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
@@ -163,6 +175,7 @@ class SiteContext:
 
     def reload(self) -> None:
         self.cfg = json.loads(self.cfg_path.read_text(encoding="utf-8"))
+        self.tr = Translator.for_site(self.cfg)
         raw_repo = Path(self.cfg["repo_path"]).expanduser()
         self.repo = (self.site_dir / raw_repo).resolve() if not raw_repo.is_absolute() else raw_repo.resolve()
         self.ann_dir = self.site_dir / self.cfg.get("annotations_dir", "annotations")
@@ -284,13 +297,12 @@ class SiteContext:
         return {
             "schema_version": 2,
             "static_mode": False,
-            "lang": self.lang,
-            "ui": self.cfg.get("ui") if isinstance(self.cfg.get("ui"), dict) else {},
+            "lang": self.tr.lang,
+            "i18n": self.tr.web_payload(),
             "mode": self.cfg.get("mode", "full"),
-            "title": self.cfg.get("title") or (f"{self.repo.name} 源码图解与精读" if self.is_zh else f"{self.repo.name} Code Atlas"),
+            "title": self.cfg.get("title") or self.tr.t("site.title", brand=self.repo.name),
             "brand_main": self.cfg.get("brand_main") or self.repo.name,
-            "brand_sub": self.cfg.get("brand_sub") or ("Atlas 精读" if self.is_zh else "Code Atlas"),
-            "repo": str(self.repo),
+            "brand_sub": self.cfg.get("brand_sub") or self.tr.t("site.brand_sub"),
             "repo_name": self.repo.name,
             "commit": self.commit_sha,
             "overview_md": ov_md,
@@ -299,38 +311,20 @@ class SiteContext:
             "chapters": chapters,
         }
 
-    @property
-    def lang(self) -> str:
-        return str(self.cfg.get("lang") or "zh").strip() or "zh"
-
-    @property
-    def is_zh(self) -> bool:
-        return self.lang.lower().startswith("zh")
-
     def build_auto_site_index(self) -> str:
-        if self.is_zh:
-            lines = [f"### 站点结构速查（精读目录：{self.site_dir}）"]
-            if self.cfg.get("wiki"):
-                lines.append("- **专题图解页 (L2 Wiki)**：")
-                for w in self.cfg["wiki"]:
-                    lines.append(f"  - `{w.get('file')}`：{w.get('title')}（{w.get('subtitle', '')}）")
-            if self.cfg.get("chapters"):
-                lines.append("- **源码精读章节 (L3 Annotations)**：")
-                for ch in self.cfg["chapters"]:
-                    f_list = [f["path"] if isinstance(f, dict) else f for f in ch.get("files", [])]
-                    lines.append(f"  - {ch.get('title')}：{', '.join(f_list[:8])}")
-            return "\n".join(lines)
-
-        lines = [f"### Site Structure Quick Index (walkthrough dir: {self.site_dir})"]
+        t = self.tr.t
+        lines = [t("tutor.site_index_hdr", dir=self.site_dir)]
         if self.cfg.get("wiki"):
-            lines.append("- **Mechanism Wiki Pages (L2)**:")
+            lines.append(t("tutor.site_index_wiki"))
             for w in self.cfg["wiki"]:
-                lines.append(f"  - `{w.get('file')}`: {w.get('title')} ({w.get('subtitle', '')})")
+                lines.append(
+                    t("tutor.site_index_wiki_item", file=w.get("file"), title=w.get("title"), subtitle=w.get("subtitle", ""))
+                )
         if self.cfg.get("chapters"):
-            lines.append("- **Source Walkthrough Chapters (L3)**:")
+            lines.append(t("tutor.site_index_chapters"))
             for ch in self.cfg["chapters"]:
                 f_list = [f["path"] if isinstance(f, dict) else f for f in ch.get("files", [])]
-                lines.append(f"  - {ch.get('title')}: {', '.join(f_list[:8])}")
+                lines.append(t("tutor.site_index_chapter_item", title=ch.get("title"), files=", ".join(f_list[:8])))
         return "\n".join(lines)
 
     def load_atlas_context(self) -> str:
@@ -343,38 +337,18 @@ class SiteContext:
         return self.build_auto_site_index()
 
     def build_preamble(self) -> str:
-        t = self.cfg.get("tutor") or {}
-        title = self.cfg.get("title") or self.repo.name
-        if self.is_zh:
-            role = t.get("role") or "资深系统架构与源码精读导师"
-            profile = t.get("reader_profile") or "具备扎实编程与领域基础，希望深入掌握状态流转、数据结构耦合与底层实现细节。"
-            anchor = t.get("example_anchor") or "必要时结合具体小规模样例数值或状态快照手算演示"
-            return (
-                f"你是一位{role}，正在通过 Code Atlas 交互式源码图解与逐行精读站陪我精读 {title}。\n"
-                f"- 源码根目录（主工作区）：{self.repo}（commit {self.commit_sha}，严格只读，禁止修改文件或执行耗时命令）。\n"
-                f"- 精读站与讲解目录（已通过 --add-dir 挂载到当前会话工作区）：{self.site_dir}（含 overview.md、atlas_context.md、wiki/*.md、visuals/*.js、annotations/**/*.md；跨章节关联时可直接 read_file 查阅）。\n"
-                f"- 读者背景：{profile}\n"
-                f"- 效率准则：下方已附上建站全局内参、关联源码与实时图表快照，凡下方已给出的内容请直接作答，不要重复 read_file；仅当需要跨模块深挖下方未展开的源码或其它专题讲解时，才精确 read_file 对应文件。\n"
-                f"- 回答要求：默认使用中文（若读者用其他语言提问则跟随提问语言）、GitHub 风格 Markdown；开门见山先给核心结论，再展开机制分析；{anchor}；"
-                f"引用源码请写成 `相对路径:行号`（例如 `pkg/mod.py:42-58`），前端会自动渲染为悬浮预览与页内跳转胶囊。"
-            )
-
-        role = t.get("role") or "Senior Systems Architecture & Source Code Tutor"
-        profile = t.get("reader_profile") or "Experienced developer aiming to master control/data flow, state invariants, and low-level implementation details."
-        anchor = t.get("example_anchor") or "walk through concrete small-scale numeric examples or state transitions where helpful"
-        lang_rule = (
-            "Reply in the same natural language as the reader's question (defaulting to English)"
-            if self.lang.lower().startswith("en")
-            else f"Reply in the same natural language as the reader's question (defaulting to site language '{self.lang}')"
-        )
-        return (
-            f"You are a {role}, guiding me through {title} via an interactive Code Atlas walkthrough.\n"
-            f"- Source repository root (primary workspace): {self.repo} (commit {self.commit_sha}; strictly read-only — never modify files or run heavy commands).\n"
-            f"- Walkthrough site directory (mounted via --add-dir): {self.site_dir} (contains overview.md, atlas_context.md, wiki/*.md, visuals/*.js, annotations/**/*.md; read_file directly when cross-referencing other chapters).\n"
-            f"- Reader profile: {profile}\n"
-            f"- Efficiency rule: Distilled site architecture notes, relevant source code, and live diagram snapshots are attached below. Answer directly from attached material without re-reading the same files; call read_file only when inspecting unattached cross-module code or wiki files.\n"
-            f"- Response style: {lang_rule}, formatted in GitHub-flavored Markdown; lead with the core takeaway before diving into mechanism details; {anchor}; "
-            f"cite source locations as `rel/path.py:42-58` so the UI renders interactive hover-preview and jump chips."
+        persona = self.cfg.get("tutor") or {}
+        t = self.tr.t
+        return t(
+            "tutor.preamble",
+            role=persona.get("role") or t("tutor.role"),
+            title=self.cfg.get("title") or self.repo.name,
+            repo=self.repo,
+            commit=self.commit_sha,
+            site_dir=self.site_dir,
+            profile=persona.get("reader_profile") or t("tutor.reader_profile"),
+            anchor=persona.get("example_anchor") or t("tutor.example_anchor"),
+            lang_name=self.tr.language_name,
         )
 
     def format_source_context(self, rel_path: str, start: int | None, end: int | None) -> str:
@@ -387,7 +361,7 @@ class SiteContext:
         n = len(lines)
         if n <= 680:
             numbered = "\n".join(f"{i}: {ln}" for i, ln in enumerate(lines, 1))
-            hdr = f"【当前文件完整源码：{canon_rel}（共 {n} 行）】" if self.is_zh else f"[Full Source File: {canon_rel} ({n} lines)]"
+            hdr = self.tr.t("tutor.hdr_full_source", path=canon_rel, n=n)
             return f"{hdr}\n```\n{numbered}\n```"
 
         s_center = start or 1
@@ -401,13 +375,9 @@ class SiteContext:
             syms = parse_python_symbols(text)
             if syms:
                 sym_lines = [f"  - {s['kind']} {s['name']} [L{s['start']}-L{s['end']}]" for s in syms[:60]]
-                idx_hdr = f"【大文件符号索引：{canon_rel}（全文件共 {n} 行）】" if self.is_zh else f"[Symbol Index for Large File: {canon_rel} ({n} lines total)]"
+                idx_hdr = self.tr.t("tutor.hdr_symbol_index", path=canon_rel, n=n)
                 sym_summary = f"{idx_hdr}\n" + "\n".join(sym_lines) + "\n\n"
-        win_hdr = (
-            f"【当前文件窗口源码：{canon_rel} L{win_s}-L{win_e} / 共 {n} 行】"
-            if self.is_zh
-            else f"[Source Window: {canon_rel} L{win_s}-L{win_e} of {n} lines]"
-        )
+        win_hdr = self.tr.t("tutor.hdr_source_window", path=canon_rel, start=win_s, end=win_e, n=n)
         return f"{sym_summary}{win_hdr}\n```\n{window_str}\n```"
 
     def format_multi_refs(self, refs: list[str], skip_full_file: str | None = None) -> str:
@@ -442,51 +412,46 @@ class SiteContext:
                 blks = parse_annotation_blocks(ann_p.read_text(encoding="utf-8"))
                 hit = next((b for b in blks if b["start"] <= e and b["end"] >= s), None)
                 if hit:
-                    blk_hint = (
-                        f"（精读块 L{hit['start']}-L{hit['end']}：{hit['title']}）"
-                        if self.is_zh
-                        else f"(Walkthrough L{hit['start']}-L{hit['end']}: {hit['title']})"
-                    )
+                    blk_hint = self.tr.t("tutor.ref_block_hint", start=hit["start"], end=hit["end"], title=hit["title"])
             chunks.append(f"#### `{canon_rel}:{s}-{e}` {blk_hint}\n```\n{numbered}\n```")
             if len(chunks) >= 5:
                 break
         if not chunks:
             return ""
-        sec_hdr = "【图表关联的多文件真实源码片段】" if self.is_zh else "[Multi-File Source Snippets Linked from Diagram]"
-        return f"{sec_hdr}\n" + "\n\n".join(chunks)
+        return self.tr.t("tutor.hdr_multi_refs") + "\n" + "\n\n".join(chunks)
 
     def build_prompt(self, body: dict, first_turn: bool, is_followup: bool = False) -> str:
+        t = self.tr.t
         parts: list[str] = []
-        zh = self.is_zh
+
+        def section(key: str, content: str, **values) -> None:
+            parts.append(f"{t(key, **values)}\n{content}")
+
         file = body.get("file")
         start, end = body.get("start"), body.get("end")
-        code = body.get("code") or ""
+        code = (body.get("code") or "").rstrip()
         quote = (body.get("quote") or "").strip()
-        quote_label = (body.get("quote_label") or ("讲解摘录" if zh else "Excerpt")).strip()
+        quote_label = (body.get("quote_label") or t("tutor.quote_label")).strip()
         note_ctx = (body.get("note_context") or "").strip()
         viz_ctx = (body.get("viz_context") or "").strip()
         page_digest = (body.get("page_visuals_digest") or "").strip()
         refs = body.get("refs") if isinstance(body.get("refs"), list) else []
         page_ctx = (body.get("page_title") or "").strip()
+        question = (body.get("question") or "").strip()
         loc = f"{file}:{start}" + (f"-{end}" if end and end != start else "") if (file and start) else (file or "")
         quoted_block = "\n".join(f"> {ln}" for ln in quote.splitlines()) if quote else ""
+        code_block = f"```\n{code}\n```" if code.strip() else ""
 
         if first_turn:
             parts.append(self.build_preamble())
             atlas_ctx = self.load_atlas_context()
             if atlas_ctx:
-                hdr = "【建站全局认知地图与作者内参】" if zh else "[Distilled Site Architecture & Author Notes]"
-                parts.append(f"{hdr}\n{atlas_ctx}")
+                section("tutor.hdr_atlas_context", atlas_ctx)
             parts.append("---")
 
         if first_turn or not is_followup:
             if page_ctx:
-                p_hdr = (
-                    f"【{'当前所在页面/专题' if first_turn else '切换至新问题所在页面/专题'}】"
-                    if zh
-                    else f"[{'Current Page / Topic' if first_turn else 'Switched to Page / Topic'}]"
-                )
-                parts.append(f"{p_hdr} {page_ctx}")
+                parts.append(t("tutor.hdr_page" if first_turn else "tutor.hdr_page_switched", page=page_ctx))
             attached_canon = None
             if file:
                 resolved = self.resolve_repo_path(file)
@@ -499,48 +464,33 @@ class SiteContext:
             if multi_ctx:
                 parts.append(multi_ctx)
             if loc:
-                parts.append((f"【重点关注位置】{loc}" if zh else f"[Focus Location] {loc}"))
-            if code.strip():
-                c_hdr = "【关联源码片段】" if zh else "[Selected Code Snippet]"
-                parts.append(f"{c_hdr}\n```\n{code.rstrip()}\n```")
+                parts.append(t("tutor.hdr_focus", loc=loc))
+            if code_block:
+                section("tutor.hdr_code", code_block)
             if viz_ctx:
-                v_hdr = "【交互图表 / 状态机实时完整快照（读者当前看到的画面）】" if zh else "[Live Interactive Visual / State-Machine Snapshot]"
-                parts.append(f"{v_hdr}\n{viz_ctx[:8000]}")
+                section("tutor.hdr_viz", viz_ctx[:8000])
             elif page_digest:
-                d_hdr = "【当前页面内所有交互图表的实时状态摘要】" if zh else "[Digest of Interactive Visuals on Current Page]"
-                parts.append(f"{d_hdr}\n{page_digest[:6000]}")
+                section("tutor.hdr_page_digest", page_digest[:6000])
             if note_ctx and note_ctx != quote:
-                n_hdr = "【当前页面/段落讲解上下文】" if zh else "[Current Page / Section Walkthrough Context]"
-                parts.append(f"{n_hdr}\n{note_ctx[:3800]}")
+                section("tutor.hdr_note", note_ctx[:3800])
             if quoted_block:
-                q_hdr = f"【读者划选的{quote_label}】" if zh else f"[Reader's Selected {quote_label}]"
-                parts.append(f"{q_hdr}\n{quoted_block}")
-            ask_hdr = (
-                f"【{'问题' if first_turn else '新问题（承接当前连续研读会话）'}】"
-                if zh
-                else f"[{'Question' if first_turn else 'New Question (in Continuous Session)'}]"
-            )
-            parts.append(f"{ask_hdr}\n{body.get('question', '').strip()}")
+                section("tutor.hdr_quote", quoted_block, label=quote_label)
+            section("tutor.hdr_question" if first_turn else "tutor.hdr_question_next", question)
         else:
             if body.get("attach_context") and loc:
-                parts.append((f"【补充关注位置】{loc}" if zh else f"[Additional Focus Location] {loc}"))
-                if code.strip():
-                    c_hdr = "【新选中的代码片段】" if zh else "[Newly Selected Code Snippet]"
-                    parts.append(f"{c_hdr}\n```\n{code.rstrip()}\n```")
+                parts.append(t("tutor.hdr_focus_extra", loc=loc))
+                if code_block:
+                    section("tutor.hdr_code_new", code_block)
             if viz_ctx:
-                v_hdr = "【新切换的交互图表 / 状态机实时快照】" if zh else "[Updated Interactive Visual / State-Machine Snapshot]"
-                parts.append(f"{v_hdr}\n{viz_ctx[:6500]}")
+                section("tutor.hdr_viz_updated", viz_ctx[:6500])
                 multi_ctx = self.format_multi_refs(refs, skip_full_file=None)
                 if multi_ctx:
                     parts.append(multi_ctx)
             if note_ctx and body.get("attach_context") and note_ctx != quote:
-                n_hdr = "【补充讲解上下文】" if zh else "[Additional Walkthrough Context]"
-                parts.append(f"{n_hdr}\n{note_ctx[:2500]}")
+                section("tutor.hdr_note_extra", note_ctx[:2500])
             if quoted_block:
-                q_hdr = f"【读者追问划选的{quote_label}】" if zh else f"[Selected {quote_label} for Follow-up]"
-                parts.append(f"{q_hdr}\n{quoted_block}")
-            fu_hdr = "【继续追问】" if zh else "[Follow-up Question]"
-            parts.append(f"{fu_hdr}\n{body.get('question', '').strip()}")
+                section("tutor.hdr_quote_followup", quoted_block, label=quote_label)
+            section("tutor.hdr_followup", question)
         return "\n\n".join(parts)
 
 
@@ -570,6 +520,25 @@ def make_handler(ctx: SiteContext):
             self.end_headers()
             self.wfile.write(data)
 
+        def request_allowed(self) -> bool:
+            """Guard the loopback server against DNS rebinding and cross-site requests.
+
+            The API reads the whole repo and drives a local agent, so only answer requests
+            addressed to this server, and only accept POSTs a page from another origin
+            cannot forge without a CORS preflight (which is never granted).
+            """
+            bind = self.server.server_address[0]
+            host = _hostname(self.headers.get("Host"))
+            if bind not in _WILDCARD_BINDS and host not in _LOOPBACK_HOSTS | {bind.lower()}:
+                return False
+            if self.command == "POST":
+                origin = self.headers.get("Origin")
+                if origin and _hostname(urlparse(origin).netloc) != host:
+                    return False
+                if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                    return False
+            return True
+
         def read_body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
             return json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
@@ -580,11 +549,14 @@ def make_handler(ctx: SiteContext):
             self.send_text(p.read_text(encoding="utf-8"), ctype)
 
         def do_GET(self):
+            if not self.request_allowed():
+                return self.send_json({"error": "forbidden"}, HTTPStatus.FORBIDDEN)
             url = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
 
             if url.path in ("/", "/index.html"):
-                return self.serve_file(WEB_DIR / "index.html", "text/html; charset=utf-8")
+                html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+                return self.send_text(inject_web_i18n(html, ctx.tr), "text/html; charset=utf-8")
             if url.path in ("/style.css", "/atlas-ui.css"):
                 return self.serve_file(WEB_DIR / url.path[1:], "text/css; charset=utf-8")
             if url.path in ("/atlas-sdk.js", "/app.js"):
@@ -719,6 +691,8 @@ def make_handler(ctx: SiteContext):
             return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
         def do_POST(self):
+            if not self.request_allowed():
+                return self.send_json({"error": "forbidden"}, HTTPStatus.FORBIDDEN)
             url = urlparse(self.path)
             if url.path == "/api/session":
                 body = self.read_body()
@@ -769,9 +743,9 @@ def make_handler(ctx: SiteContext):
             self.send_header("Connection", "close")
             self.end_headers()
 
-            zh = ctx.is_zh
+            t = ctx.tr.t
             if not ctx.ask_lock.acquire(blocking=False):
-                self.sse("status", {"text": "前一个问题还在回答中，排队等待…" if zh else "Previous question still running, queued…"})
+                self.sse("status", {"text": t("tutor.status_queued")})
                 ctx.ask_lock.acquire()
             try:
                 with ctx.state_lock:
@@ -809,24 +783,18 @@ def make_handler(ctx: SiteContext):
                     cmd += ["--effort", effort]
                 cmd.append("-p=" + prompt)
 
-                if zh:
-                    m_hint = f" · 模型 {model_label_of(req_model)}" if req_model else " · 跟随 CLI 模型"
-                    if is_followup and cid:
-                        mode_hint = f"话题内追问 {cid[:8]}"
-                    elif sess_mode == "continuous":
-                        mode_hint = f"连续研读续接 {cid[:8]}" if cid else "开启全新连续研读 Session (已挂载源码+讲解双目录)"
-                    else:
-                        mode_hint = "全新独立 Session (已挂载源码+讲解双目录)"
-                    start_msg = f"启动 agy（{mode_hint}{m_hint}）…"
+                m_hint = (
+                    t("tutor.status_model", model=model_label_of(req_model)) if req_model else t("tutor.status_model_cli")
+                )
+                if is_followup and cid:
+                    mode_hint = t("tutor.status_mode_followup", cid=cid[:8])
+                elif sess_mode == "continuous":
+                    mode_hint = (
+                        t("tutor.status_mode_continuous", cid=cid[:8]) if cid else t("tutor.status_mode_continuous_new")
+                    )
                 else:
-                    m_hint = f" · model {model_label_of(req_model)}" if req_model else " · CLI default model"
-                    if is_followup and cid:
-                        mode_hint = f"thread follow-up {cid[:8]}"
-                    elif sess_mode == "continuous":
-                        mode_hint = f"continuous session {cid[:8]}" if cid else "new continuous session (repo + site mounted)"
-                    else:
-                        mode_hint = "fresh isolated session (repo + site mounted)"
-                    start_msg = f"Starting agy ({mode_hint}{m_hint})…"
+                    mode_hint = t("tutor.status_mode_isolated")
+                start_msg = t("tutor.status_start", mode=mode_hint, model=m_hint)
                 self.sse("status", {"text": start_msg})
                 t0 = time.time()
                 proc = subprocess.Popen(
@@ -875,7 +843,7 @@ def make_handler(ctx: SiteContext):
                                 client_alive = self.sse("delta", {"text": delta})
                         elif stype and stype not in ("user_input", "agent_response") and su.get("state") == "ACTIVE":
                             if client_alive:
-                                client_alive = self.sse("status", {"text": f"工具调用：{stype}" if zh else f"Tool call: {stype}"})
+                                client_alive = self.sse("status", {"text": t("tutor.status_tool", step=stype)})
                         if stype:
                             last_step_type = stype
                     elif kind == "result":
@@ -883,17 +851,12 @@ def make_handler(ctx: SiteContext):
                         new_cid = res.get("conversation_id") or new_cid
                         final_text = res.get("response")
                         if res.get("status") != "SUCCESS" and client_alive:
-                            client_alive = self.sse("log", {"text": f"agy 状态：{res.get('status')}" if zh else f"agy status: {res.get('status')}"})
+                            client_alive = self.sse("log", {"text": t("tutor.log_agy_status", status=res.get("status"))})
                 proc.wait()
                 answer = "".join(answer_parts) or (final_text or "")
                 if not answer:
                     tail = "\n".join(log_tail[-6:])
-                    err_txt = (
-                        f"agy 没有返回回答（exit={proc.returncode}）。最后的输出：\n{tail}"
-                        if zh
-                        else f"agy returned no response (exit={proc.returncode}). Last output:\n{tail}"
-                    )
-                    self.sse("error", {"text": err_txt})
+                    self.sse("error", {"text": t("tutor.err_no_answer", code=proc.returncode, tail=tail)})
                     return
 
                 if sess_mode == "continuous" and new_cid:
@@ -906,7 +869,7 @@ def make_handler(ctx: SiteContext):
                 used_model = detect_turn_model(new_cid) or (req_model or read_cli_default_model())
                 used_label = model_label_of(used_model)
                 quote = (body.get("quote") or "").strip()
-                quote_label = (body.get("quote_label") or ("讲解摘录" if zh else "Excerpt")).strip()
+                quote_label = (body.get("quote_label") or t("tutor.quote_label")).strip()
                 rec = {
                     "id": uuid.uuid4().hex[:12],
                     "thread_id": thread_id,
