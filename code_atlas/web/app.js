@@ -32,6 +32,8 @@ const S = {
   vizCtx: null,
   floatAction: 'new',
   sessionMode: 'per_question',
+  backend: 'claude',      // tutor CLI for new questions (follow-ups stay on their thread's backend)
+  sessionState: null,     // last /api/session payload
   continuousCid: null,
   session: null,
   activeThreadId: null,
@@ -1354,7 +1356,7 @@ function getThreads(records = S.history) {
     const tid = r.thread_id || r.id;
     let th = map.get(tid);
     if (!th) {
-      th = { id: tid, turns: [], cid: r.conversation_id || null, file: r.file || null, start: r.start || null, end: r.end || null, pageTitle: r.page_title || '', title: r.question || '', lastTs: r.ts || '' };
+      th = { id: tid, turns: [], cid: r.conversation_id || null, backend: r.backend || 'agy', file: r.file || null, start: r.start || null, end: r.end || null, pageTitle: r.page_title || '', title: r.question || '', lastTs: r.ts || '' };
       map.set(tid, th);
     }
     th.turns.push(r);
@@ -1503,6 +1505,7 @@ async function sendAsk() {
     session_mode: S.sessionMode,
     is_followup: isFollowup,
     conversation_id: isFollowup ? curThread.cid : undefined,
+    backend: isFollowup ? curThread.backend : S.backend,
     attach_context: attachContext,
     page_title: S.pageTitle,
     file,
@@ -1558,7 +1561,9 @@ async function sendAsk() {
         else if (ev === 'done') {
           if (S.streaming) { if (d.answer && !S.streaming.text) S.streaming.text = d.answer; S.streaming.done = true; }
           if (d.thread_id) S.activeThreadId = d.thread_id;
-          if (d.continuous_cid) { S.continuousCid = d.continuous_cid; updateSessionUI(); }
+          if (d.session_mode === 'continuous' && !isFollowup && S.sessionState) {
+            applySessionPayload({ ...S.sessionState, continuous_cid: d.conversation_id, continuous_backend: d.backend });
+          }
           setStatus(T('done_status', { s: d.seconds, m: d.model_label || d.model ? ' · ' + (d.model_label || d.model) : '' }));
         } else if (ev === 'error') {
           setStatus(`<span style="color:var(--red)">${esc(T('err_prefix', { msg: d.text }))}</span>`, true);
@@ -1686,18 +1691,40 @@ function applyTheme(t) {
 applyTheme(localStorage.getItem('ca_theme') || localStorage.getItem('ct_theme') || 'light');
 $('#theme-toggle').onclick = () => applyTheme((document.documentElement.getAttribute('data-theme') || 'light') === 'dark' ? 'light' : 'dark');
 
+const modelKey = backend => 'ca_model_' + backend;
+
+async function refreshBackends() {
+  if (BUNDLE) return;
+  const sel = $('#ask-backend'); if (!sel) return;
+  try {
+    const d = await fetch('/api/backends').then(r => r.json());
+    const saved = localStorage.getItem('ca_backend');
+    const usable = (d.backends || []).filter(b => b.available);
+    sel.innerHTML = (d.backends || []).map(b => `<option value="${esc(b.id)}"${b.available ? '' : ' disabled'}>${esc(b.label)}</option>`).join('');
+    S.backend = usable.some(b => b.id === saved) ? saved : (d.default || usable[0]?.id || 'claude');
+    sel.value = S.backend;
+  } catch {}
+  await refreshModels(false);
+}
+
 async function refreshModels(force = false) {
   if (BUNDLE) return;
   const sel = $('#ask-model'); if (!sel) return;
   try {
-    const d = await fetch('/api/models' + (force ? '?refresh=1' : '')).then(r => r.json());
-    const saved = localStorage.getItem('ca_model') || '';
+    const d = await fetch(`/api/models?backend=${encodeURIComponent(S.backend)}` + (force ? '&refresh=1' : '')).then(r => r.json());
+    const saved = localStorage.getItem(modelKey(S.backend)) ?? (S.backend === 'agy' ? localStorage.getItem('ca_model') : '') ?? '';
     const cliSuffix = d.cli_default_label || d.cli_default ? T('opt_cur_cli', { m: d.cli_default_label || d.cli_default }) : '';
     sel.innerHTML = `<option value="">${esc(T('opt_follow_cli') + cliSuffix)}</option>` + (d.models || []).map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
-    if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+    sel.value = saved && [...sel.options].some(o => o.value === saved) ? saved : '';
   } catch {}
 }
-$('#ask-model').onchange = () => { try { localStorage.setItem('ca_model', $('#ask-model').value); } catch {} };
+$('#ask-model').onchange = () => { try { localStorage.setItem(modelKey(S.backend), $('#ask-model').value); } catch {} };
+$('#ask-backend').onchange = async () => {
+  S.backend = $('#ask-backend').value;
+  try { localStorage.setItem('ca_backend', S.backend); } catch {}
+  applySessionPayload(S.sessionState);
+  await refreshModels(false);
+};
 
 function updateSessionUI() {
   const isoBtn = $('#sess-mode-isolated');
@@ -1721,8 +1748,10 @@ function updateSessionUI() {
 
 function applySessionPayload(s) {
   if (!s) return;
+  S.sessionState = s;
   S.sessionMode = s.mode === 'continuous' ? 'continuous' : 'per_question';
-  S.continuousCid = s.continuous_cid || null;
+  // A continuous session belongs to the CLI that created it; another engine starts its own.
+  S.continuousCid = s.continuous_cid && s.continuous_backend === S.backend ? s.continuous_cid : null;
   S.session = s.conversation_id || null;
   updateSessionUI();
 }
@@ -1784,8 +1813,8 @@ $('#hist-all').onchange = renderHistoryList;
   try { visited = new Set(JSON.parse(localStorage.getItem(S.siteKey + '_visited') || '[]')); } catch {}
   renderSliceSelector();
   if (!BUNDLE) {
+    await refreshBackends();
     try { const s = await fetch('/api/session').then(r => r.json()); applySessionPayload(s); } catch { updateSessionUI(); }
-    refreshModels(false);
   } else {
     updateSessionUI();
   }

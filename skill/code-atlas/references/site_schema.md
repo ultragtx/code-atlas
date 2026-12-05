@@ -17,7 +17,8 @@ Every Code Atlas site folder is pure data driven by `site.json`:
   "tutor": {
     "role": "资深多模态与全双工推理基础设施导师",
     "reader_profile": "熟悉 PyTorch、vLLM/SGLang 与流式语音/Omni 模型，关注帧级双工状态机、KV 保持与低延迟调度。",
-    "example_anchor": "结合具体帧周期（如 80ms/1000ms unit）、队列状态与张量 shape 手算推演"
+    "example_anchor": "结合具体帧周期（如 80ms/1000ms unit）、队列状态与张量 shape 手算推演",
+    "backend": "claude"
   },
   "slices": [
     {
@@ -73,5 +74,6 @@ Every Code Atlas site folder is pure data driven by `site.json`:
   }
   ```
 - `ui` *(legacy)*: Same as `"i18n": {"web": {...}}`; still honoured for older sites.
+- `tutor.backend` *(optional)*: Default tutor engine for this site, `"claude"` (Claude Code, the default) or `"agy"`. Readers can still switch engines in the tutor panel; if the chosen CLI is not installed the server falls back to the other one.
 - `mode`: `"full"` (expects ~100% coverage on every file in `chapters[].files`) or `"sliced"` (supports per-file `"focus": [[s1, e1], ...]` ranges for large files while still allowing full-file strings for small self-contained files by setting `"mode": "full"` on that file entry or covering its core functions).
 - `chapters[].files[]`: Either a string `"rel/path.py"` or an object `{"path": "rel/path.py", "focus": [[start, end], ...], "note": "...", "mode": "sliced" | "full"}`.

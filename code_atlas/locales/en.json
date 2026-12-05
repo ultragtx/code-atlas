@@ -160,7 +160,7 @@
     "send_offline": "Offline Mode",
     "inp_ph_ask": "Ask a question (auto-attaches code/wiki/diagram context; ⌘/Ctrl+Enter to send)",
     "inp_ph_followup": "Follow up on the answer above… (⌘/Ctrl+Enter to send)",
-    "inp_ph_offline": "Offline bundle cannot invoke local agy CLI (run code-atlas serve for live Q&A)",
+    "inp_ph_offline": "Offline bundle cannot invoke a local tutor CLI (claude / agy); run code-atlas serve for live Q&A",
     "badge_followup": "Follow-up · {n}",
     "badge_cont_id": "🔗 Cont #{id}",
     "badge_cont_first": "🔗 Cont · New",
@@ -242,13 +242,14 @@
     "outline_pane_tip": "Click to collapse / expand the outline",
     "close_esc_tip": "Close (Esc)",
     "ask_resizer_tip": "Drag to resize tutor panel",
-    "composer_bar_tip": "Click to expand the composer"
+    "composer_bar_tip": "Click to expand the composer",
+    "opt_backend": "Engine"
   },
   "tutor": {
     "role": "Senior Systems Architecture & Source Code Tutor",
     "reader_profile": "Experienced developer aiming to master control/data flow, state invariants, and low-level implementation details through interactive diagrams, concrete state machines, and line-by-line code.",
     "example_anchor": "walk through concrete small-scale numeric examples or state transitions where helpful",
-    "preamble": "You are a {role}, guiding me through {title} via an interactive Code Atlas walkthrough.\n- Source repository root (primary workspace): {repo} (commit {commit}; strictly read-only — never modify files or run heavy commands).\n- Walkthrough site directory (mounted via --add-dir): {site_dir} (contains overview.md, atlas_context.md, wiki/*.md, visuals/*.js, annotations/**/*.md; read_file directly when cross-referencing other chapters).\n- Reader profile: {profile}\n- Efficiency rule: Distilled site architecture notes, relevant source code, and live diagram snapshots are attached below. Answer directly from attached material without re-reading the same files; call read_file only when inspecting unattached cross-module code or wiki files.\n- Response style: Reply in the same natural language as the reader's question (defaulting to {lang_name}), formatted in GitHub-flavored Markdown; lead with the core takeaway before diving into mechanism details; {anchor}; cite source locations as `rel/path.py:42-58` so the UI renders interactive hover-preview and jump chips.",
+    "preamble": "You are a {role}, guiding me through {title} via an interactive Code Atlas walkthrough.\n- Source repository root (primary workspace): {repo} (commit {commit}; strictly read-only — never modify files or run heavy commands).\n- Walkthrough site directory (mounted via --add-dir): {site_dir} (contains overview.md, atlas_context.md, wiki/*.md, visuals/*.js, annotations/**/*.md; read those files directly when cross-referencing other chapters).\n- Reader profile: {profile}\n- Efficiency rule: Distilled site architecture notes, relevant source code, and live diagram snapshots are attached below. Answer directly from attached material without re-reading the same files; read files only when inspecting unattached cross-module code or wiki files.\n- Response style: Reply in the same natural language as the reader's question (defaulting to {lang_name}), formatted in GitHub-flavored Markdown; lead with the core takeaway before diving into mechanism details; {anchor}; cite source locations as `rel/path.py:42-58` so the UI renders interactive hover-preview and jump chips.",
     "site_index_hdr": "### Site Structure Quick Index (walkthrough dir: {dir})",
     "site_index_wiki": "- **Mechanism Wiki Pages (L2)**:",
     "site_index_wiki_item": "  - `{file}`: {title} ({subtitle})",
@@ -278,7 +279,7 @@
     "hdr_followup": "[Follow-up Question]",
     "quote_label": "Excerpt",
     "status_queued": "Previous question still running, queued…",
-    "status_start": "Starting agy ({mode}{model})…",
+    "status_start": "Starting {backend} ({mode}{model})…",
     "status_model": " · model {model}",
     "status_model_cli": " · CLI default model",
     "status_mode_followup": "thread follow-up {cid}",
@@ -286,8 +287,8 @@
     "status_mode_continuous_new": "new continuous session (repo + site mounted)",
     "status_mode_isolated": "fresh isolated session (repo + site mounted)",
     "status_tool": "Tool call: {step}",
-    "log_agy_status": "agy status: {status}",
-    "err_no_answer": "agy returned no response (exit={code}). Last output:\n{tail}"
+    "err_no_answer": "{backend} returned no response (exit={code}). Last output:\n{tail}",
+    "log_backend_status": "{backend} status: {status}"
   },
   "scaffold": {
     "slice_summary": "Focused feature slice covering core call chains, interactive state machines, and key source spans.",

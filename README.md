@@ -9,8 +9,9 @@
 3. **L3 · Full-Repo OR Scoped Feature-Slice Code Walkthrough (`annotations/*.md`)**:
    - **Full Mode (`mode: "full"`)**: 100% line-by-line side-by-side reader for compact repos (e.g., `nano-vllm`).
    - **Sliced Mode (`mode: "sliced"`)**: Focus-Range deep dives (`focus: [[L_start, L_end], ...]`) for massive production repos (e.g., `sglang-omni`, `vLLM`), automatically collapsing unrelated intervals into 1-click expandable context bars while enabling instant `⌘/Ctrl+K` browsing of any file in the repository.
-4. **Embedded `agy` CLI AI Tutor**:
+4. **Embedded AI Tutor (Claude Code by default, or `agy`)**:
    - Ask about **code lines**, **explanation prose**, **Wiki sections**, or **individual state-machine steps** (`💬 Ask Step`), with independent by-the-way topic threads, multi-turn follow-ups, and CLI model sync.
+   - The engine is picked in the tutor panel's options (`claude` is the default when installed; set `"tutor": {"backend": "agy"}` in `site.json` to change a site's default). The Claude backend runs `claude -p` with read-only tools only (Read / Grep / Glob).
 
 ## Languages
 
@@ -50,7 +51,7 @@ code-atlas add-slice ./guide/my-site --id barge-in --title "Interrupt & State Ro
 # Validate site.json, Wiki/Visual code-ref bounds, JS syntax, and annotation coverage:
 code-atlas validate ./guide/my-site
 
-# Serve locally with live `agy` AI Tutor SSE bridge:
+# Serve locally with the live AI Tutor SSE bridge (claude / agy):
 code-atlas serve ./guide/my-site --port 8778
 
 # Export standalone static offline HTML bundle:

@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import threading
 import time
@@ -18,18 +16,19 @@ from urllib.parse import parse_qs, urlparse
 
 from code_atlas.i18n import Translator, inject_web_i18n
 from code_atlas.inspector import iter_repo_files, parse_python_symbols
+from code_atlas.tutor_backends import (
+    BACKENDS,
+    EFFORT_LEVELS,
+    AgyBackend,
+    get_backend,
+    resolve_default_backend,
+    valid_model,
+)
 from code_atlas.validator import RE_BLOCK, normalize_file_entry
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
-AGY_DIR = Path.home() / ".gemini" / "antigravity-cli"
-AGY_SETTINGS = AGY_DIR / "settings.json"
-AGY_BRAIN = AGY_DIR / "brain"
-
-_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _WILDCARD_BINDS = {"", "0.0.0.0", "::"}
-_models_lock = threading.Lock()
-_models_cache: list[dict[str, str]] = []
 
 
 def detect_git_commit(repo: Path) -> str:
@@ -42,78 +41,6 @@ def detect_git_commit(repo: Path) -> str:
         ).strip()
     except Exception:  # noqa: BLE001
         return "HEAD"
-
-
-def fetch_agy_models(force: bool = False) -> list[dict[str, str]]:
-    global _models_cache
-    with _models_lock:
-        if _models_cache and not force:
-            return list(_models_cache)
-    agy = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
-    try:
-        out = subprocess.check_output(
-            [agy, "models"], stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT, text=True, timeout=45
-        )
-    except Exception as exc:  # noqa: BLE001
-        print(f"[code-atlas] fetch_agy_models skipped/failed: {exc}", flush=True)
-        return list(_models_cache)
-    parsed: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for raw_line in out.splitlines():
-        seg = _ANSI_RE.sub("", raw_line).strip()
-        if not seg or "Fetching available models" in seg or seg.startswith(("ERROR:", "I1", "E1", "W1")):
-            continue
-        parts = seg.split(None, 1)
-        if len(parts) >= 1 and "-" in parts[0] and re.fullmatch(r"[a-z0-9][a-z0-9._-]+", parts[0]):
-            mid = parts[0]
-            label = parts[1].strip() if len(parts) == 2 else mid
-            if mid not in seen:
-                seen.add(mid)
-                parsed.append({"id": mid, "label": label})
-    if parsed:
-        with _models_lock:
-            _models_cache = parsed
-        print(f"[code-atlas] cached {len(parsed)} models from agy", flush=True)
-    return list(_models_cache)
-
-
-def model_label_of(model_id: str | None) -> str | None:
-    if not model_id:
-        return None
-    for m in _models_cache:
-        if m["id"] == model_id:
-            return m["label"]
-    return model_id
-
-
-def read_cli_default_model() -> str | None:
-    try:
-        cfg = json.loads(AGY_SETTINGS.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        return None
-    for key in ("model", "defaultModel", "selectedModel", "modelSelection"):
-        val = cfg.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return None
-
-
-def detect_turn_model(cid: str | None) -> str | None:
-    if not cid:
-        return None
-    tp = AGY_BRAIN / cid / ".system_generated" / "logs" / "transcript.jsonl"
-    try:
-        lines = tp.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    for raw in reversed(lines[-12:]):
-        try:
-            step = json.loads(raw)
-        except json.JSONDecodeError:
-            continue
-        if step.get("type") == "PLANNER_RESPONSE" and step.get("model"):
-            return str(step["model"])
-    return None
 
 
 def _hostname(netloc: str | None) -> str:
@@ -310,6 +237,10 @@ class SiteContext:
             "wiki": wiki_items,
             "chapters": chapters,
         }
+
+    @property
+    def default_backend(self) -> str:
+        return resolve_default_backend((self.cfg.get("tutor") or {}).get("backend"))
 
     def build_auto_site_index(self) -> str:
         t = self.tr.t
@@ -662,31 +593,21 @@ def make_handler(ctx: SiteContext):
             if url.path == "/api/history":
                 return self.send_json(ctx.read_history(q.get("file")))
 
-            if url.path == "/api/models":
-                models = fetch_agy_models(force=q.get("refresh") == "1")
-                cli_def = read_cli_default_model()
+            if url.path == "/api/backends":
                 return self.send_json(
-                    {
-                        "models": models,
-                        "cli_default": cli_def,
-                        "cli_default_label": model_label_of(cli_def),
-                    }
+                    {"default": ctx.default_backend, "backends": [get_backend(bid).describe() for bid in BACKENDS]}
                 )
+
+            if url.path == "/api/models":
+                backend = get_backend(q.get("backend") or ctx.default_backend)
+                info = backend.describe()
+                info["models"] = backend.models(force=q.get("refresh") == "1")
+                return self.send_json(info)
 
             if url.path == "/api/session":
                 with ctx.state_lock:
                     st = ctx.load_state()
-                cli_def = read_cli_default_model()
-                return self.send_json(
-                    {
-                        "mode": st.get("session_mode") or "per_question",
-                        "continuous_cid": st.get("continuous_cid"),
-                        "conversation_id": st.get("conversation_id"),
-                        "agy": shutil.which("agy"),
-                        "cli_default": cli_def,
-                        "cli_default_label": model_label_of(cli_def),
-                    }
-                )
+                return self.send_json(self.session_payload(st))
 
             return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
@@ -704,23 +625,31 @@ def make_handler(ctx: SiteContext):
                     elif act == "reset_continuous":
                         st["session_mode"] = "continuous"
                         st["continuous_cid"] = None
+                        st["continuous_backend"] = None
                     elif "conversation_id" in body:
                         cid = (body.get("conversation_id") or "").strip()
                         st["conversation_id"] = cid or None
+                        backend_id = body.get("backend") if body.get("backend") in BACKENDS else ctx.default_backend
+                        st["conversation_backend"] = backend_id if cid else None
                         if cid:
                             st["session_mode"] = "continuous"
                             st["continuous_cid"] = cid
+                            st["continuous_backend"] = backend_id
                     ctx.save_state(st)
-                return self.send_json(
-                    {
-                        "mode": st.get("session_mode") or "per_question",
-                        "continuous_cid": st.get("continuous_cid"),
-                        "conversation_id": st.get("conversation_id"),
-                    }
-                )
+                return self.send_json(self.session_payload(st))
             if url.path == "/api/ask":
                 return self.handle_ask(self.read_body())
             return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+        def session_payload(self, st: dict) -> dict:
+            # State written before backends existed belongs to agy.
+            return {
+                "mode": st.get("session_mode") or "per_question",
+                "continuous_cid": st.get("continuous_cid"),
+                "continuous_backend": (st.get("continuous_backend") or "agy") if st.get("continuous_cid") else None,
+                "conversation_id": st.get("conversation_id"),
+                "default_backend": ctx.default_backend,
+            }
 
         def sse(self, event: str, data) -> bool:
             try:
@@ -735,7 +664,8 @@ def make_handler(ctx: SiteContext):
             question = (body.get("question") or "").strip()
             if not question:
                 return self.send_json({"error": "empty question"}, HTTPStatus.BAD_REQUEST)
-            agy = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
+            backend_id = body.get("backend") if body.get("backend") in BACKENDS else ctx.default_backend
+            backend = get_backend(backend_id)
 
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -751,8 +681,9 @@ def make_handler(ctx: SiteContext):
                 with ctx.state_lock:
                     st = ctx.load_state()
                 sess_mode = body.get("session_mode") or st.get("session_mode") or "per_question"
-                cont_cid = (st.get("continuous_cid") or "").strip()
-                pinned_cid = (st.get("conversation_id") or "").strip()
+                # A session id only means something to the CLI that created it.
+                cont_cid = (st.get("continuous_cid") or "").strip() if (st.get("continuous_backend") or "agy") == backend_id else ""
+                pinned_cid = (st.get("conversation_id") or "").strip() if (st.get("conversation_backend") or "agy") == backend_id else ""
                 req_cid = (body.get("conversation_id") or "").strip()
                 is_followup = bool(body.get("is_followup"))
                 if is_followup and req_cid:
@@ -762,29 +693,13 @@ def make_handler(ctx: SiteContext):
                 else:
                     cid = pinned_cid or None
                 thread_id = (body.get("thread_id") or "").strip() or uuid.uuid4().hex[:12]
-                first_turn = not cid
-                prompt = ctx.build_prompt(body, first_turn=first_turn, is_followup=is_followup)
-
-                cmd = [
-                    agy,
-                    "--output-format",
-                    "stream-json",
-                    "--disable-slash-commands",
-                    "--add-dir",
-                    str(ctx.site_dir),
-                ]
-                if cid:
-                    cmd += ["--conversation", cid]
-                req_model = (body.get("model") or "").strip()
-                if req_model and re.fullmatch(r"[A-Za-z0-9._-]+", req_model):
-                    cmd += ["--model", req_model]
-                effort = body.get("effort")
-                if effort in ("low", "medium", "high", "xhigh", "max"):
-                    cmd += ["--effort", effort]
-                cmd.append("-p=" + prompt)
+                prompt = ctx.build_prompt(body, first_turn=not cid, is_followup=is_followup)
+                req_model = valid_model(body.get("model"))
+                effort = body.get("effort") if body.get("effort") in EFFORT_LEVELS else None
+                cmd, stdin_text = backend.command(prompt=prompt, cid=cid, model=req_model, effort=effort, site_dir=ctx.site_dir)
 
                 m_hint = (
-                    t("tutor.status_model", model=model_label_of(req_model)) if req_model else t("tutor.status_model_cli")
+                    t("tutor.status_model", model=backend.model_label(req_model)) if req_model else t("tutor.status_model_cli")
                 )
                 if is_followup and cid:
                     mode_hint = t("tutor.status_mode_followup", cid=cid[:8])
@@ -794,80 +709,82 @@ def make_handler(ctx: SiteContext):
                     )
                 else:
                     mode_hint = t("tutor.status_mode_isolated")
-                start_msg = t("tutor.status_start", mode=mode_hint, model=m_hint)
-                self.sse("status", {"text": start_msg})
+                self.sse("status", {"text": t("tutor.status_start", backend=backend.label, mode=mode_hint, model=m_hint)})
                 t0 = time.time()
                 proc = subprocess.Popen(
                     cmd,
                     cwd=str(ctx.repo),
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
-                    stdin=subprocess.DEVNULL,
+                    stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
                     text=True,
                     bufsize=1,
                 )
+                if stdin_text is not None:
+                    def feed(pipe=proc.stdin, text=stdin_text):
+                        try:
+                            pipe.write(text)
+                        finally:
+                            pipe.close()
+
+                    threading.Thread(target=feed, daemon=True).start()
+
                 answer_parts: list[str] = []
                 log_tail: list[str] = []
                 final_text = None
                 new_cid = cid
+                served_model = None
                 client_alive = True
-                last_step_type = None
                 assert proc.stdout is not None
                 for raw in proc.stdout:
                     line = raw.strip()
                     if not line:
                         continue
-                    try:
-                        ev = json.loads(line)
-                    except json.JSONDecodeError:
-                        log_tail.append(line[:500])
-                        continue
-                    kind = ev.get("event")
-                    if kind == "init":
-                        new_cid = ev.get("conversation_id") or new_cid
-                        if client_alive:
-                            client_alive = self.sse("session", {"conversation_id": new_cid})
-                    elif kind == "step_update":
-                        su = ev.get("step_update", {})
-                        stype = su.get("step_type")
-                        delta = su.get("text_delta")
-                        if stype == "agent_response" and delta:
-                            if (
-                                last_step_type not in (None, "agent_response")
-                                and answer_parts
-                                and not answer_parts[-1].endswith("\n")
-                            ):
+                    for ev in backend.parse(line):
+                        kind = ev[0]
+                        if kind == "session":
+                            if ev[1] != new_cid and client_alive:
+                                client_alive = self.sse("session", {"conversation_id": ev[1]})
+                            new_cid = ev[1]
+                        elif kind == "model":
+                            served_model = ev[1]
+                        elif kind == "break":
+                            if answer_parts and not answer_parts[-1].endswith("\n"):
                                 answer_parts.append("\n\n")
-                            answer_parts.append(delta)
+                                if client_alive:
+                                    client_alive = self.sse("delta", {"text": "\n\n"})
+                        elif kind == "delta":
+                            answer_parts.append(ev[1])
                             if client_alive:
-                                client_alive = self.sse("delta", {"text": delta})
-                        elif stype and stype not in ("user_input", "agent_response") and su.get("state") == "ACTIVE":
+                                client_alive = self.sse("delta", {"text": ev[1]})
+                        elif kind == "tool":
                             if client_alive:
-                                client_alive = self.sse("status", {"text": t("tutor.status_tool", step=stype)})
-                        if stype:
-                            last_step_type = stype
-                    elif kind == "result":
-                        res = ev.get("result", {})
-                        new_cid = res.get("conversation_id") or new_cid
-                        final_text = res.get("response")
-                        if res.get("status") != "SUCCESS" and client_alive:
-                            client_alive = self.sse("log", {"text": t("tutor.log_agy_status", status=res.get("status"))})
+                                client_alive = self.sse("status", {"text": t("tutor.status_tool", step=ev[1])})
+                        elif kind == "final":
+                            _, final_text, ok, status = ev
+                            if not ok and client_alive:
+                                client_alive = self.sse(
+                                    "log", {"text": t("tutor.log_backend_status", backend=backend.label, status=status)}
+                                )
+                        elif kind == "log":
+                            log_tail.append(ev[1][:500])
                 proc.wait()
                 answer = "".join(answer_parts) or (final_text or "")
                 if not answer:
                     tail = "\n".join(log_tail[-6:])
-                    self.sse("error", {"text": t("tutor.err_no_answer", code=proc.returncode, tail=tail)})
+                    self.sse("error", {"text": t("tutor.err_no_answer", backend=backend.label, code=proc.returncode, tail=tail)})
                     return
 
-                if sess_mode == "continuous" and new_cid:
+                if sess_mode == "continuous" and new_cid and not is_followup:
                     with ctx.state_lock:
                         st_upd = ctx.load_state()
-                        if st_upd.get("session_mode") == "continuous" and not st_upd.get("continuous_cid"):
+                        same_backend = (st_upd.get("continuous_backend") or "agy") == backend_id
+                        if st_upd.get("session_mode") == "continuous" and not (st_upd.get("continuous_cid") and same_backend):
                             st_upd["continuous_cid"] = new_cid
+                            st_upd["continuous_backend"] = backend_id
                             ctx.save_state(st_upd)
 
-                used_model = detect_turn_model(new_cid) or (req_model or read_cli_default_model())
-                used_label = model_label_of(used_model)
+                used_model = served_model or backend.served_model(new_cid) or req_model or backend.cli_default_model()
                 quote = (body.get("quote") or "").strip()
                 quote_label = (body.get("quote_label") or t("tutor.quote_label")).strip()
                 rec = {
@@ -884,9 +801,10 @@ def make_handler(ctx: SiteContext):
                     "quote_label": quote_label if quote else "",
                     "question": question,
                     "answer": answer,
+                    "backend": backend_id,
                     "conversation_id": new_cid,
                     "model": used_model,
-                    "model_label": used_label,
+                    "model_label": backend.model_label(used_model),
                     "seconds": round(time.time() - t0, 1),
                     "session_mode": sess_mode,
                     "continuous_cid": new_cid if sess_mode == "continuous" else None,
@@ -911,13 +829,14 @@ def run_server(site_target: Path, host: str = "127.0.0.1", port: int | None = No
     if not ctx.repo.is_dir():
         raise SystemExit(f"[ERR] Target repo_path not found: {ctx.repo}")
     listen_port = port or int(ctx.cfg.get("port") or 8778)
-    threading.Thread(target=fetch_agy_models, daemon=True).start()
+    threading.Thread(target=AgyBackend().models, daemon=True).start()
     threading.Thread(target=ctx.get_repo_index, daemon=True).start()
     srv = ThreadingHTTPServer((host, listen_port), make_handler(ctx))
     srv.daemon_threads = True
     print(
         f"code-atlas serving http://{host}:{listen_port}  "
-        f"(site={ctx.site_dir.name}, mode={ctx.cfg.get('mode', 'full')}, repo={ctx.repo.name}@{ctx.commit_sha})",
+        f"(site={ctx.site_dir.name}, mode={ctx.cfg.get('mode', 'full')}, repo={ctx.repo.name}@{ctx.commit_sha}, "
+        f"tutor={ctx.default_backend})",
         flush=True,
     )
     try:

@@ -160,7 +160,7 @@
     "send_offline": "オフラインモード",
     "inp_ph_ask": "質問を入力（ソース/特集/状態機械の文脈を自動添付。⌘/Ctrl+Enter で送信）",
     "inp_ph_followup": "上の回答に追質問…（⌘/Ctrl+Enter で送信）",
-    "inp_ph_offline": "オフライン版ではローカルの agy CLI を呼び出せません（ライブ Q&A は code-atlas serve で起動してください）",
+    "inp_ph_offline": "オフライン版ではローカルのチューター CLI（claude / agy）を呼び出せません（ライブ Q&A は code-atlas serve で起動してください）",
     "badge_followup": "追質問 · {n}",
     "badge_cont_id": "🔗 連続 #{id}",
     "badge_cont_first": "🔗 連続 · 新規",
@@ -242,13 +242,14 @@
     "outline_pane_tip": "クリックでアウトラインを折りたたみ/展開",
     "close_esc_tip": "閉じる (Esc)",
     "ask_resizer_tip": "ドラッグして質問パネルの幅を調整",
-    "composer_bar_tip": "クリックして入力欄を開く"
+    "composer_bar_tip": "クリックして入力欄を開く",
+    "opt_backend": "エンジン"
   },
   "tutor": {
     "role": "システムアーキテクチャとソースコード精読のベテラン講師",
     "reader_profile": "プログラミングと対象領域の確かな基礎があり、インタラクティブな図・具体例による状態機械・逐行コードを通じて、状態遷移・データ構造の結合・低レベルの実装詳細を深く理解したい開発者。",
     "example_anchor": "必要に応じて小規模な具体的数値例や状態スナップショットで手計算して示す",
-    "preamble": "あなたは{role}として、Code Atlas のインタラクティブなソース図解・逐行精読サイトを通じて、私と一緒に {title} を精読しています。\n- ソースのルートディレクトリ（メインワークスペース）：{repo}（commit {commit}。厳格に読み取り専用で、ファイルの変更や時間のかかるコマンドの実行は禁止）。\n- 精読サイトと解説ディレクトリ（--add-dir で現在のセッションにマウント済み）：{site_dir}（overview.md、atlas_context.md、wiki/*.md、visuals/*.js、annotations/**/*.md を含む。章をまたいで参照する場合は直接 read_file してよい）。\n- 読者の背景：{profile}\n- 効率ルール：下にサイト全体の内参・関連ソース・リアルタイムの図のスナップショットを添付済みです。添付済みの内容はそのまま回答に使い、同じファイルを再度 read_file しないでください。添付されていない他モジュールのソースや他の特集解説を深掘りする必要がある場合に限り、該当ファイルを的確に read_file してください。\n- 回答ルール：既定では日本語で回答し（読者が別の言語で質問した場合はその言語に合わせる）、GitHub 風 Markdown を使うこと。まず核心となる結論を述べ、その後にメカニズムを掘り下げる；{anchor}；ソースを引用する際は `相対パス:行番号`（例：`pkg/mod.py:42-58`）の形式で書くこと。フロントエンドがホバープレビューとページ内ジャンプ用のチップとして自動描画します。",
+    "preamble": "あなたは{role}として、Code Atlas のインタラクティブなソース図解・逐行精読サイトを通じて、私と一緒に {title} を精読しています。\n- ソースのルートディレクトリ（メインワークスペース）：{repo}（commit {commit}。厳格に読み取り専用で、ファイルの変更や時間のかかるコマンドの実行は禁止）。\n- 精読サイトと解説ディレクトリ（--add-dir で現在のセッションにマウント済み）：{site_dir}（overview.md、atlas_context.md、wiki/*.md、visuals/*.js、annotations/**/*.md を含む。章をまたいで参照する場合は直接ファイルを読んでよい）。\n- 読者の背景：{profile}\n- 効率ルール：下にサイト全体の内参・関連ソース・リアルタイムの図のスナップショットを添付済みです。添付済みの内容はそのまま回答に使い、同じファイルを再度読み込まないでください。添付されていない他モジュールのソースや他の特集解説を深掘りする必要がある場合に限り、該当ファイルを的確に読み込んでください。\n- 回答ルール：既定では日本語で回答し（読者が別の言語で質問した場合はその言語に合わせる）、GitHub 風 Markdown を使うこと。まず核心となる結論を述べ、その後にメカニズムを掘り下げる；{anchor}；ソースを引用する際は `相対パス:行番号`（例：`pkg/mod.py:42-58`）の形式で書くこと。フロントエンドがホバープレビューとページ内ジャンプ用のチップとして自動描画します。",
     "site_index_hdr": "### サイト構成クイックインデックス（精読ディレクトリ：{dir}）",
     "site_index_wiki": "- **特集図解ページ (L2 Wiki)**：",
     "site_index_wiki_item": "  - `{file}`：{title}（{subtitle}）",
@@ -278,7 +279,7 @@
     "hdr_followup": "【追質問】",
     "quote_label": "解説抜粋",
     "status_queued": "前の質問がまだ回答中です。順番待ち…",
-    "status_start": "agy を起動中（{mode}{model}）…",
+    "status_start": "{backend} を起動中（{mode}{model}）…",
     "status_model": " · モデル {model}",
     "status_model_cli": " · CLI のモデルに従う",
     "status_mode_followup": "スレッド内の追質問 {cid}",
@@ -286,8 +287,8 @@
     "status_mode_continuous_new": "新しい連続学習セッションを開始（ソース+解説の 2 ディレクトリをマウント済み）",
     "status_mode_isolated": "新しい独立セッション（ソース+解説の 2 ディレクトリをマウント済み）",
     "status_tool": "ツール呼び出し：{step}",
-    "log_agy_status": "agy ステータス：{status}",
-    "err_no_answer": "agy から回答がありませんでした（exit={code}）。最後の出力：\n{tail}"
+    "err_no_answer": "{backend} から回答がありませんでした（exit={code}）。最後の出力：\n{tail}",
+    "log_backend_status": "{backend} ステータス：{status}"
   },
   "scaffold": {
     "slice_summary": "コアの呼び出しチェーン、インタラクティブな状態機械、重要なソース区間に絞った特集スライス。",

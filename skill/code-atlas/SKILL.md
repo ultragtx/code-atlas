@@ -5,7 +5,7 @@ description: >-
   (L1) interactive HTML/SVG architecture topology, (L2) DeepWiki-style cross-file mechanism pages
   powered by multi-view native HTML/SVG diagrams and concrete example-driven state machine steppers
   (instead of flat Mermaid), and (L3) side-by-side line-by-line or Feature-Slice (`focus` range)
-  code walkthroughs with an `agy` CLI AI tutor. Use this skill whenever the user wants to understand,
+  code walkthroughs with a local AI tutor (Claude Code or `agy`). Use this skill whenever the user wants to understand,
   visualize, or build an interactive web guide for either an entire repo or a specific feature slice
   of a large codebase.
 ---
@@ -94,9 +94,9 @@ code-atlas validate guide/<name>
 - Every `file:Lx-Ly` reference across `overview.md`, `wiki/*.md`, and `visuals/*.js` points to an existing file in `repo_path` with `1 <= x <= y <= actual_line_count`;
 - Every `annotations/<relpath>.md` satisfies strict `## Lx-Ly | Title` formatting, non-overlap, and `>= 95%` coverage of full files or `focus` ranges.
 
-### Step 5: Serve Live (with `agy` Tutor) or Export Offline HTML
+### Step 5: Serve Live (with AI Tutor) or Export Offline HTML
 
-Because `code-atlas serve` bridges Q&A to `agy` (which writes state under `~/.gemini/antigravity-cli/`), start it outside the sandbox (`BypassSandbox: true`, `IsDaemon: true`) or provide the command to the user:
+Because `code-atlas serve` bridges Q&A to a local agent CLI — `claude` by default, or `agy` — which writes session state under your home directory (`~/.claude/`, `~/.gemini/antigravity-cli/`), start it outside the sandbox (`BypassSandbox: true`, `IsDaemon: true`) or provide the command to the user:
 
 ```bash
 code-atlas serve guide/<name> --port 8778

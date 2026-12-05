@@ -160,7 +160,7 @@
     "send_offline": "静态离线模式",
     "inp_ph_ask": "输入问题（自动附源码/专题/状态机上下文；⌘/Ctrl+Enter 发送）",
     "inp_ph_followup": "针对上方回答继续追问…（⌘/Ctrl+Enter 发送）",
-    "inp_ph_offline": "静态离线包不支持实时调用本地 agy CLI（请用 code-atlas serve 启动）",
+    "inp_ph_offline": "离线包无法调用本地 Tutor CLI（claude / agy）；请用 code-atlas serve 启动实时问答",
     "badge_followup": "追问中 · {n} 轮",
     "badge_cont_id": "🔗 连续 #{id}",
     "badge_cont_first": "🔗 连续 · 首问",
@@ -242,13 +242,14 @@
     "outline_pane_tip": "点击折叠/展开大纲",
     "close_esc_tip": "关闭 (Esc)",
     "ask_resizer_tip": "拖拽调整提问面板宽度",
-    "composer_bar_tip": "点击展开输入框"
+    "composer_bar_tip": "点击展开输入框",
+    "opt_backend": "引擎"
   },
   "tutor": {
     "role": "资深系统架构与源码精读导师",
     "reader_profile": "具备扎实编程与领域基础，希望结合交互式多维图表、样例状态机与逐行代码，深入掌握状态流转、数据结构耦合与底层实现细节。",
     "example_anchor": "必要时结合具体小规模样例数值或状态快照手算演示",
-    "preamble": "你是一位{role}，正在通过 Code Atlas 交互式源码图解与逐行精读站陪我精读 {title}。\n- 源码根目录（主工作区）：{repo}（commit {commit}，严格只读，禁止修改文件或执行耗时命令）。\n- 精读站与讲解目录（已通过 --add-dir 挂载到当前会话工作区）：{site_dir}（含 overview.md、atlas_context.md、wiki/*.md、visuals/*.js、annotations/**/*.md；跨章节关联时可直接 read_file 查阅）。\n- 读者背景：{profile}\n- 效率准则：下方已附上建站全局内参、关联源码与实时图表快照，凡下方已给出的内容请直接作答，不要重复 read_file；仅当需要跨模块深挖下方未展开的源码或其它专题讲解时，才精确 read_file 对应文件。\n- 回答要求：默认使用中文（若读者用其他语言提问则跟随提问语言）、GitHub 风格 Markdown；开门见山先给核心结论，再展开机制分析；{anchor}；引用源码请写成 `相对路径:行号`（例如 `pkg/mod.py:42-58`），前端会自动渲染为悬浮预览与页内跳转胶囊。",
+    "preamble": "你是一位{role}，正在通过 Code Atlas 交互式源码图解与逐行精读站陪我精读 {title}。\n- 源码根目录（主工作区）：{repo}（commit {commit}，严格只读，禁止修改文件或执行耗时命令）。\n- 精读站与讲解目录（已通过 --add-dir 挂载到当前会话工作区）：{site_dir}（含 overview.md、atlas_context.md、wiki/*.md、visuals/*.js、annotations/**/*.md；跨章节关联时可直接读取文件查阅）。\n- 读者背景：{profile}\n- 效率准则：下方已附上建站全局内参、关联源码与实时图表快照，凡下方已给出的内容请直接作答，不要重复读取；仅当需要跨模块深挖下方未展开的源码或其它专题讲解时，才精确读取对应文件。\n- 回答要求：默认使用中文（若读者用其他语言提问则跟随提问语言）、GitHub 风格 Markdown；开门见山先给核心结论，再展开机制分析；{anchor}；引用源码请写成 `相对路径:行号`（例如 `pkg/mod.py:42-58`），前端会自动渲染为悬浮预览与页内跳转胶囊。",
     "site_index_hdr": "### 站点结构速查（精读目录：{dir}）",
     "site_index_wiki": "- **专题图解页 (L2 Wiki)**：",
     "site_index_wiki_item": "  - `{file}`：{title}（{subtitle}）",
@@ -278,7 +279,7 @@
     "hdr_followup": "【继续追问】",
     "quote_label": "讲解摘录",
     "status_queued": "前一个问题还在回答中，排队等待…",
-    "status_start": "启动 agy（{mode}{model}）…",
+    "status_start": "启动 {backend}（{mode}{model}）…",
     "status_model": " · 模型 {model}",
     "status_model_cli": " · 跟随 CLI 模型",
     "status_mode_followup": "话题内追问 {cid}",
@@ -286,8 +287,8 @@
     "status_mode_continuous_new": "开启全新连续研读 Session (已挂载源码+讲解双目录)",
     "status_mode_isolated": "全新独立 Session (已挂载源码+讲解双目录)",
     "status_tool": "工具调用：{step}",
-    "log_agy_status": "agy 状态：{status}",
-    "err_no_answer": "agy 没有返回回答（exit={code}）。最后的输出：\n{tail}"
+    "err_no_answer": "{backend} 没有返回回答（exit={code}）。最后的输出：\n{tail}",
+    "log_backend_status": "{backend} 状态：{status}"
   },
   "scaffold": {
     "slice_summary": "聚焦核心调用链、交互状态机与关键源码区间的深度切片。",
